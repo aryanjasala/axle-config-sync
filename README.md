@@ -33,19 +33,19 @@ Settings live in the database, not in files. Moving them from staging to product
 
 ## Features
 
-- **Six providers**: core settings screens and tracked plugin options, theme mods, widgets per sidebar, classic menus with locations, block navigation, and roles
-- **Three-way status**: in sync, changed in files, changed on site, conflict, only in files, only on site, or blocked, so you know which side moved
-- **Portable references**: pages, terms, media and menus travel as paths and slugs and resolve to the right IDs on the target. A missing page blocks the item with a plain message
-- **URL placeholders**: the site URL becomes `{{home_url}}` and expands to the target's URL. Never a find and replace on serialized data
-- **Secrets stay out of git**: keys and tokens are written as `{"$secret":"NAME"}` and resolve from `AXLE_SECRET_NAME`. `secrets check` fails CI when one is committed by hand
-- **Per-environment values** in `env/<environment>.json`, picked by `AXLE_CONFIG_SYNC_ENV` or `wp_get_environment_type()`
-- **Preview and consent**: before and after for every item; dangerous changes (default role, roles gaining admin capabilities, admin email, permalinks) need an explicit confirmation or `--allow-dangerous`
-- **Drift watch**: a daily check tells you the same day when someone changes a tracked setting on the live site, with who and what (secrets masked), by admin notice, Site Health, and email or webhook when you turn them on. Keep the live value in the files, or put the files back with a preview and undo
-- **Change sets and undo**: every apply is stored, rolled back on failure, and undoable. Undo checks nothing changed since, and is undoable too
-- **Safe files**: nothing from a file is ever unserialized, and the screen and Site Health check the folder is not served over HTTP
-- **WP-CLI** for deploys (`git pull && wp axle-config-sync apply --all --yes`), abilities for agents, REST routes, Site Health, privacy export and erase
-- **Import from WP-CFM**: bring your bundles over in one step, with a preview that maps each item and says why one cannot be mapped. Nothing is applied to the site and WP-CFM's files are left alone
-- **Managed in git, locked on production**: a setting that has a file says "Managed in git" on its own settings screen, in the Customizer and in the site title block, and a save is refused unless someone with the right capability chooses "Change it here anyway" (time-limited, logged, and kept out of drift until the next deploy). WP-CLI, deploys and Config Sync's own apply are never blocked
+- Six providers: core settings screens and tracked plugin options, theme mods, widgets per sidebar, classic menus with locations, block navigation, and roles
+- Three-way status: in sync, changed in files, changed on site, conflict, only in files, only on site, or blocked, so you know which side moved
+- Portable references: pages, terms, media and menus travel as paths and slugs and resolve to the right IDs on the target. A missing page blocks the item with a plain message
+- URL placeholders: the site URL becomes `{{home_url}}` and expands to the target's URL. Never a find and replace on serialized data
+- Secrets stay out of git: keys and tokens are written as `{"$secret":"NAME"}` and resolve from `AXLE_SECRET_NAME`. `secrets check` fails CI when one is committed by hand
+- Per-environment values in `env/<environment>.json`, picked by `AXLE_CONFIG_SYNC_ENV` or `wp_get_environment_type()`
+- Preview and consent: before and after for every item; dangerous changes (default role, roles gaining admin capabilities, admin email, permalinks) need an explicit confirmation or `--allow-dangerous`
+- Drift watch: a daily check tells you the same day when someone changes a tracked setting on the live site, with who and what (secrets masked), by admin notice, Site Health, and email or webhook when you turn them on. Keep the live value in the files, or put the files back with a preview and undo
+- Change sets and undo: every apply is stored, rolled back on failure, and undoable. Undo checks nothing changed since, and is undoable too
+- Safe files: nothing from a file is ever unserialized, and the screen and Site Health check the folder is not served over HTTP
+- WP-CLI for deploys (`git pull && wp axle-config-sync apply --all --yes`), abilities for agents, REST routes, Site Health, privacy export and erase
+- Import from WP-CFM: bring your bundles over in one step, with a preview that maps each item and says why one cannot be mapped. Nothing is applied to the site and WP-CFM's files are left alone
+- Managed in git, locked on production: a setting that has a file says "Managed in git" on its own settings screen, in the Customizer and in the site title block, and a save is refused unless someone with the right capability chooses "Change it here anyway" (time-limited, logged, and kept out of drift until the next deploy). WP-CLI, deploys and Config Sync's own apply are never blocked
 
 ## Install
 

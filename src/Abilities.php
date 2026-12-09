@@ -77,7 +77,7 @@ final class Abilities implements Service {
 	}
 
 	/**
-	 * Registers the category.
+	 * Registers the axle-config-sync ability category, when the Abilities API is loaded.
 	 */
 	public function register_category(): void {
 		if ( ! function_exists( 'wp_register_ability_category' ) ) {
@@ -94,7 +94,7 @@ final class Abilities implements Service {
 	}
 
 	/**
-	 * Registers the abilities.
+	 * Registers the status, diff, export, apply, undo, drift, lock and WP-CFM import abilities.
 	 */
 	public function register_abilities(): void {
 		$permission = static function (): bool {

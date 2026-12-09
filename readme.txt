@@ -33,14 +33,14 @@ Templates, template parts and global styles belong in the theme; Block Theme Ops
 
 = Three-way status =
 
-After every export and apply, the plugin remembers both sides. So it can tell "changed in files" from "changed on this site" and "changed in both" (a conflict), not just "different". Each item shows one of: in sync, changed in files, changed on site, conflict, only in files, only on site, or blocked.
+After every export and apply, the plugin remembers both sides, so it can tell "changed in files" from "changed on this site" and "changed in both" (a conflict). Each item shows one of: in sync, changed in files, changed on site, conflict, only in files, only on site, or blocked.
 
 = IDs, URLs and secrets travel safely =
 
-* **IDs become paths.** A front page is stored as `{"$ref":"post","type":"page","path":"about"}`, a menu as its slug, a logo as its file in uploads. On apply they resolve to the IDs on that site. If the page does not exist there, the item is blocked with a plain message.
-* **URLs become placeholders.** The site's own URL is written as `{{home_url}}` and expanded to the target's URL on apply. It never runs a find and replace on serialized data.
-* **Secrets never go into files.** Values under keys like `api_key`, `token` or `password`, and values that look random, are written as `{"$secret":"ACME_API_KEY"}`. Apply reads them from the constant `AXLE_SECRET_ACME_API_KEY`, then the environment variable, then a filter. If nothing sets it, the live value is kept and the preview says why.
-* **Per-environment values.** `env/production.json` sets values for production only, such as the admin email.
+* IDs become paths. A front page is stored as `{"$ref":"post","type":"page","path":"about"}`, a menu as its slug, a logo as its file in uploads. On apply they resolve to the IDs on that site. If the page does not exist there, the item is blocked with a plain message.
+* URLs become placeholders. The site's own URL is written as `{{home_url}}` and expanded to the target's URL on apply. It never runs a find and replace on serialized data.
+* Secrets never go into files. Values under keys like `api_key`, `token` or `password`, and values that look random, are written as `{"$secret":"ACME_API_KEY"}`. Apply reads them from the constant `AXLE_SECRET_ACME_API_KEY`, then the environment variable, then a filter. If nothing sets it, the live value is kept and the preview says why.
+* `env/production.json` sets values for production only, such as the admin email.
 
 = Drift watch =
 
@@ -48,8 +48,8 @@ You set `comments off` in the files. Production has had them on since Tuesday, a
 
 * A **daily check** (and one on demand) compares the live values with the files. A setting has drifted when it changed on the site after the files were written.
 * New drift raises an **admin notice** for people who can apply, a **Site Health** test, and, if you turn them on, an **email** and a **webhook**. Both are off by default. Each message lists the item, the value in the files and on the site (secrets masked), and who changed it.
-* **Who changed it**: the plugin records the user and time when a tracked setting changes, with a cheap hook that ignores every other option. If Activity Log with Undo is active, its entry is used instead.
-* **Keep or put back**: "Keep site value" accepts the live value (when the folder cannot be written, you get the file to download or copy), and "Put back" is the normal apply with a preview and undo. Tick rows and use one bulk action for several.
+* The plugin records the user and time when a tracked setting changes, with a cheap hook that ignores every other option. If Activity Log with Undo is active, its entry is used instead.
+* "Keep site value" accepts the live value (when the folder cannot be written, you get the file to download or copy), and "Put back" is the normal apply with a preview and undo. Tick rows and use one bulk action for several.
 * An **expected list** holds settings a site may change on purpose. They are never reported.
 * `wp axle-config-sync drift` exits with 1 when anything drifted, so a deploy script can stop before it overwrites a live change.
 
@@ -62,7 +62,7 @@ A client turns comments back on in Settings > Discussion, and next week's deploy
 * WP-CLI, deploys and Config Sync's own apply are never blocked, and neither is anything while a staging copy runs. If the tracking rules or the folder cannot be read, nothing is locked. Axle Read-Only Mode is respected: no override is given during a freeze.
 * Switch it off on the Track tab, or with `define( 'AXLE_CONFIG_SYNC_LOCK', false );`. Options only for now: theme mods, widgets and menus are not locked.
 
-= Coming from WP-CFM? =
+= Moving from WP-CFM =
 
 WP-CFM was closed on WordPress.org in January 2026, and your deploy script may still call `wp config pull`. The Import card on the Status tab (shown while WP-CFM bundles exist) and `wp axle-config-sync import wp-cfm` read your bundles (the files in `wp-content/config` and the bundle list in the database, with or without WP-CFM active), show how each item maps and which cannot be mapped and why, and write Config Sync files. Nothing is applied to the site, and WP-CFM's files are left alone. Serialized values are decoded without loading any class; a value that holds a PHP object is left out with a reason. The reference has the commands side by side.
 
@@ -143,7 +143,7 @@ Yes, per site. Network options are not synced in this version.
 
 = Why is the plugin activation list not synced? =
 
-Activating plugins from a file is a big lever for anyone who can push to the repository, so this version leaves `active_plugins` alone.
+Activating plugins from a file would let anyone who can push to the repository switch plugins on and off on the live site, so this version leaves `active_plugins` alone.
 
 == Screenshots ==
 
