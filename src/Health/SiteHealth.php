@@ -65,7 +65,7 @@ final class SiteHealth implements Service {
 	}
 
 	/**
-	 * Adds the tests.
+	 * Adds the served-files, secrets, drift and conflict tests, and the lock test when there is a lock.
 	 *
 	 * @param array $tests Tests.
 	 * @return array
