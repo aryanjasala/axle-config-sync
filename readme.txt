@@ -4,7 +4,7 @@ Tags: config, deploy, staging, settings, git
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -163,6 +163,9 @@ This plugin makes no external calls unless you ask for one. It sends one request
 The drift webhook is the only call to another server. It is off until you enter an address under Settings > Config Sync > Track > Alerts. When you do, the plugin sends a JSON POST to that address for each new drift. The body holds the site URL, the environment name, and for each drifted setting its ID, label, the value in the files and on the site (secrets masked, long values cut), who changed it and when. The service you point it at has its own terms and privacy policy. The drift email goes through your site's normal mail setup.
 
 == Changelog ==
+
+= 1.1.0 =
+* New: wrap long code values on small screens
 
 = 1.0.0 =
 * First release.
