@@ -3,7 +3,7 @@
  * Plugin Name:       Axle Config Sync
  * Plugin URI:        https://wordpress.org/plugins/axle-config-sync/
  * Description:       Keep site settings in git as JSON files, see what differs between the files and the live site, and apply a chosen set with a preview and undo.
- * Version:           1.0.0
+ * Version:           1.1.0
  * Requires at least: 6.6
  * Requires PHP:      7.4
  * Author:            Aryan Jasala
@@ -19,7 +19,7 @@ namespace AryanX\Axle\ConfigSync;
 
 defined( 'ABSPATH' ) || exit;
 
-const VERSION     = '1.0.0';
+const VERSION     = '1.1.0';
 const PLUGIN_FILE = __FILE__;
 
 // PSR-4: AryanX\Axle\ConfigSync\Foo\Bar lives in src/Foo/Bar.php.
