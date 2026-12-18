@@ -606,6 +606,9 @@ final class View {
 		echo '<input type="hidden" name="action" value="axle_config_sync_track">';
 		wp_nonce_field( 'axle_config_sync_track' );
 		echo '<section class="axle-card"><h2 class="axle-card__title">' . esc_html__( 'Tracking rules', 'axle-config-sync' ) . '</h2>';
+		foreach ( $this->engine->rules()->warnings() as $warning ) {
+			echo '<div class="notice notice-warning inline"><p>' . esc_html( $warning ) . '</p></div>';
+		}
 		echo '<table class="form-table" role="presentation"><tbody>';
 		echo '<tr><th scope="row">' . esc_html__( 'Providers', 'axle-config-sync' ) . '</th><td><fieldset class="acs-providers"><legend class="screen-reader-text">' . esc_html__( 'Providers', 'axle-config-sync' ) . '</legend>';
 		foreach ( $this->engine->registry()->all() as $name => $provider ) {
