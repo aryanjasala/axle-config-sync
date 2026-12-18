@@ -196,8 +196,80 @@ final class Rules {
 		 * @param string[] $options Names and patterns from config-sync.json.
 		 */
 		$tracked = (array) apply_filters( 'axle_config_sync_tracked_options', $this->all()['options'] );
+		$tracked = array_values( array_filter( array_map( array( self::class, 'clean_pattern' ), array_map( 'strval', $tracked ) ) ) );
 
-		return array_values( array_filter( array_map( array( self::class, 'clean_pattern' ), array_map( 'strval', $tracked ) ) ) );
+		if ( ! self::wildcard_allowed() ) {
+			$tracked = array_values( array_filter( $tracked, array( self::class, 'is_narrow' ) ) );
+		}
+
+		return $tracked;
+	}
+
+	/**
+	 * Whether a pattern is narrow enough: at least 3 characters that are not `*`.
+	 * A bare `*` or `a*` would track nearly every option on the site.
+	 *
+	 * @param string $pattern Name or pattern.
+	 * @return bool
+	 */
+	public static function is_narrow( string $pattern ): bool {
+		return false === strpos( $pattern, '*' ) || strlen( str_replace( '*', '', $pattern ) ) >= 3;
+	}
+
+	/**
+	 * Whether broad patterns (a bare `*`, or fewer than 3 fixed characters) may be tracked.
+	 *
+	 * @return bool
+	 */
+	public static function wildcard_allowed(): bool {
+		$allowed = defined( 'AXLE_CONFIG_SYNC_ALLOW_WILDCARD' ) && AXLE_CONFIG_SYNC_ALLOW_WILDCARD;
+
+		/**
+		 * Filters whether very broad tracking patterns, such as a bare `*`, are used.
+		 * Off by default: a committed `config-sync.json` that adds `*` would
+		 * otherwise track nearly every option. Set AXLE_CONFIG_SYNC_ALLOW_WILDCARD
+		 * to true in wp-config.php to allow it.
+		 *
+		 * @param bool $allowed Whether broad patterns are used.
+		 */
+		return (bool) apply_filters( 'axle_config_sync_allow_wildcard', $allowed );
+	}
+
+	/**
+	 * Patterns in the rules that are too broad and so are ignored.
+	 *
+	 * @return string[]
+	 */
+	public function broad_patterns(): array {
+		if ( self::wildcard_allowed() ) {
+			return array();
+		}
+
+		$found = array();
+		foreach ( $this->all()['options'] as $pattern ) {
+			if ( ! self::is_narrow( $pattern ) ) {
+				$found[] = $pattern;
+			}
+		}
+
+		return $found;
+	}
+
+	/**
+	 * Warnings about the tracking rules, for the Track tab and `status`.
+	 *
+	 * @return string[]
+	 */
+	public function warnings(): array {
+		$out = array();
+		foreach ( $this->broad_patterns() as $pattern ) {
+			$out[] = Messages::get( 'pattern_broad', $pattern );
+		}
+		foreach ( Providers\Options::capped_patterns( $this->tracked() ) as $pattern ) {
+			$out[] = Messages::get( 'pattern_capped', $pattern, Providers\Options::pattern_limit() );
+		}
+
+		return $out;
 	}
 
 	/**
