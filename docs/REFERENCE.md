@@ -35,7 +35,7 @@ Where it lives:
 - `define( 'AXLE_CONFIG_SYNC_DIR', '/srv/repo/config' );` in wp-config.php moves it, ideally outside the web root.
 - `axle_config_sync_directory` filters the path. On multisite each site gets `sites/<blog_id>/` (`axle_config_sync_site_directory`).
 
-nginx ignores `.htaccess`. The screen and Site Health request a probe file (`reachability-check.json`, the same type as the real files) over HTTP, cache the answer for an hour, and show the result:
+nginx ignores `.htaccess`. An export (screen, WP-CLI, REST) is refused while the probe says the directory is served, so values are never written to a public URL; `axle_config_sync_refuse_when_served` turns that off. The screen and Site Health request a probe file (`reachability-check.json`, the same type as the real files) over HTTP, cache the answer for an hour, and show the result:
 
 | Result | Screen | Site Health |
 | --- | --- | --- |
@@ -173,7 +173,7 @@ add_filter( 'axle_config_sync_url_placeholders', function ( array $map ) {
 
 ## Secrets
 
-A string is a secret when its item and key path has one of the words `key`, `secret`, `token`, `password`, `passwd`, `api`, `license`, `licence`, `private`, `auth`, `credential`, `webhook` (as whole words, 8 characters or more, no spaces), or when it looks random (32 characters or more, letters and digits, high entropy). It is written as `{"$secret":"ACME_API_KEY"}`.
+A string is a secret when its item and key path has one of the words `key`, `secret`, `token`, `password`, `passwd`, `pass`, `pwd`, `passphrase`, `dsn`, `bearer`, `signing`, `cert`, `api`, `license`, `licence`, `private`, `auth`, `credential`, `webhook` (as whole words). Under `key`, `api`, `license`, `auth`, `webhook` and `cert` the value needs 8 characters or more and no spaces. Under `secret`, `token`, `password`, `passwd`, `pass`, `pwd`, `passphrase`, `dsn`, `bearer`, `signing`, `credential` and `private` any value counts, whatever its length or spaces, unless it is a plain flag such as `yes`, `valid` or `0`. A string also counts when it looks random (32 characters or more, no spaces, high entropy: letters and digits, or mixed case letters). It is written as `{"$secret":"ACME_API_KEY"}`.
 
 Apply resolves `NAME` from, in order:
 
@@ -221,7 +221,7 @@ With Axle Read-Only Mode freezing the site, apply and undo are refused on the sc
 
 ## Managed in git, locked on production
 
-On production, a setting that is tracked and has a file in the config directory is managed in git. A save through a core settings screen, the Customizer or `/wp/v2/settings` is refused (through `pre_update_option` and a REST check), and the screen says so:
+On production, a setting that is tracked and has a file in the config directory is managed in git. A save through a core settings screen (`options.php`, Permalinks, Privacy), the Customizer or `/wp/v2/settings` is refused (through `pre_update_option` and a REST check), and the screen says so. A plugin or theme that writes a managed option on its own (a setup wizard, a "set as homepage" action, a theme switch) is not refused: the write goes through, fires `axle_config_sync_lock_passed`, and shows up as drift. The `axle_config_sync_lock_context` filter widens or narrows that:
 
 - On Settings > General, Writing, Reading, Discussion, Media, Permalinks and Privacy each managed field gets a "Managed in git" badge, and one notice lists them, each with **Change it here anyway**. In the Customizer a managed control gets a warning. A refused save shows "Not saved" with the same button on the next screen. The block editor shows the refusal as a notice with the button (the shared "ask at the wall" data in `axle_wall`).
 - **Change it here anyway** needs the capability that owns the setting (`manage_options` for the core screens, filtered per option by `axle_config_sync_lock_option_capability`). It lasts 30 minutes by default (5 to 1440, set on the Track tab or with `axle_config_sync_lock_override_minutes`). Only the person who chose it can save during that time. It is written to Activity Log with Undo when that plugin is active, and it fires `axle_config_sync_lock_override_granted`.
@@ -244,6 +244,10 @@ Options only: theme mods, widgets, menus, navigation and roles are not locked, a
 | `axle_config_sync_lock_managed` | `bool $managed, string $option` | true when the option is tracked and has a file |
 | `axle_config_sync_lock_option_capability` | `string $capability, string $option` | `manage_options` |
 | `axle_config_sync_lock_override_minutes` | `int $minutes` | 30 (5 to 1440) |
+| `axle_config_sync_lock_context` | `bool $is_save, string $option` | true on the core settings screens, a REST settings save and a Customizer save |
+| `axle_config_sync_pattern_limit` | `int $limit` | 5000 (500 to 50000): options one `prefix_*` pattern may track |
+| `axle_config_sync_allow_wildcard` | `bool $allowed` | false, or true when `AXLE_CONFIG_SYNC_ALLOW_WILDCARD` is true: a bare `*` or a pattern with fewer than 3 fixed characters is ignored otherwise |
+| `axle_config_sync_refuse_when_served` | `bool $refuse` | true: an export is refused while the web server hands out the config directory |
 | `axle_config_sync_directory` | `string $path` | `wp-content/axle-config` or `AXLE_CONFIG_SYNC_DIR` |
 | `axle_config_sync_site_directory` | `string $folder, int $blog_id` | `sites/<blog_id>` |
 | `axle_config_sync_probe_url` | `string $url` | URL of the probe file |
@@ -254,6 +258,7 @@ Options only: theme mods, widgets, menus, navigation and roles are not locked, a
 | `axle_config_sync_ignored_options` | `string[] $patterns` | transients, caches, counters, timestamps |
 | `axle_config_sync_never_sync` | `string[] $patterns` | URLs, versions, cron, salts, keys; salts stay blocked |
 | `axle_config_sync_secret_key_patterns` | `string[] $words` | key, secret, token, ... |
+| `axle_config_sync_strong_secret_key_patterns` | `string[] $words` | secret, token, password, pass, pwd, dsn, ...: any non-flag value under these is masked |
 | `axle_config_sync_is_secret` | `bool $secret, string $id, string $pointer, mixed $value` | |
 | `axle_config_sync_secret` | `string\|null $value, string $name` | constant, then environment |
 | `axle_config_sync_reference_fields` | `array $fields` | item => path => type |
@@ -298,6 +303,7 @@ add_filter( 'axle_config_sync_capability', fn () => 'manage_network_options' );
 | --- | --- |
 | `axle_config_sync_exported` | `array $items, string $directory` |
 | `axle_config_sync_lock_refused` | `string $option, int $user_id` |
+| `axle_config_sync_lock_passed` | `string $option, int $user_id` |
 | `axle_config_sync_lock_override_granted` | `string $option, int $until, int $user_id` |
 | `axle_config_sync_apply_started` | `int $changeset_id, string[] $items` |
 | `axle_config_sync_item_applied` | `string $id, mixed $before, mixed $after` |
@@ -376,7 +382,7 @@ Permission: the `axle_config_sync_capability` capability. No ability can choose 
 
 | Command | What it does |
 | --- | --- |
-| `wp axle-config-sync status [--provider=] [--state=] [--format=]` | Every item and its state. Exit 1 when anything differs, 2 on conflicts |
+| `wp axle-config-sync status [--provider=] [--state=] [--format=]` | Every item and its state, plus warnings about too-broad or capped tracking patterns. Exit 1 when anything differs, 2 on conflicts |
 | `wp axle-config-sync diff <item>` | File and site values, line by line |
 | `wp axle-config-sync export [<item>...] [--all] [--dir=]` | Write files |
 | `wp axle-config-sync apply [<item>...] [--all] [--dry-run] [--allow-dangerous] [--force] [--inactive-theme] [--yes]` | Apply with a change set |
