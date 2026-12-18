@@ -68,7 +68,7 @@
 			let list = [];
 			try {
 				list = JSON.parse( element.getAttribute( 'data-warnings' ) || '[]' );
-			} catch ( error ) {
+			} catch {
 				list = [];
 			}
 			const filtered = applyFilters( 'axleConfigSync.previewWarnings', list.slice(), { item: element.getAttribute( 'data-item' ), element } );
@@ -233,7 +233,7 @@
 						}
 					}
 					speak( data.i18n.copied );
-				} catch ( error ) {
+				} catch {
 					field.focus();
 					field.select();
 					speak( data.i18n.copyFail, 'assertive' );

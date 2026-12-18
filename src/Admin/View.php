@@ -139,7 +139,7 @@ final class View {
 
 		$text = $intros[ $tab ] ?? '';
 		if ( 'status' === $tab && 'import' === Page::view() ) {
-			$text = __( 'Coming from WP-CFM? Bring its bundles over as Config Sync files. The site is not changed, and the WP-CFM files stay as they are.', 'axle-config-sync' );
+			$text = __( 'Bring WP-CFM bundles over as Config Sync files. The site is not changed, and the WP-CFM files stay as they are.', 'axle-config-sync' );
 			if ( isset( $_GET['step'] ) && 'preview' === sanitize_key( wp_unslash( $_GET['step'] ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only view switch.
 				$text = __( 'Check how each WP-CFM item maps. Nothing is written until you confirm, and the site is never changed.', 'axle-config-sync' );
 			}
@@ -1385,7 +1385,7 @@ final class View {
 	}
 
 	/**
-	 * A provider's title.
+	 * The title of a registered provider, or the name itself when none is registered.
 	 *
 	 * @param string $name Provider name.
 	 * @return string
@@ -1397,7 +1397,7 @@ final class View {
 	}
 
 	/**
-	 * A state badge.
+	 * The badge for an item state, colored by how much it needs attention.
 	 *
 	 * @param string $state State.
 	 * @return string HTML.
