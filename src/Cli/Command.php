@@ -179,6 +179,41 @@ final class Command {
 	}
 
 	/**
+	 * Opens a GitHub pull request with the live values of drifted settings.
+	 *
+	 * Nothing is written on this server: the files are proposed to the repository
+	 * instead. Needs AXLE_CONFIG_SYNC_GITHUB_TOKEN and AXLE_CONFIG_SYNC_GITHUB_REPO
+	 * (owner/name) in wp-config.php or the environment. Optional:
+	 * AXLE_CONFIG_SYNC_GITHUB_BASE (default main) and AXLE_CONFIG_SYNC_GITHUB_PATH
+	 * (folder in the repository, default axle-config).
+	 *
+	 * ## OPTIONS
+	 *
+	 * [<item>...]
+	 * : Item IDs. Default: every drifted item.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp axle-config-sync drift-pr
+	 *     wp axle-config-sync drift-pr options/blogname
+	 *
+	 * @subcommand drift-pr
+	 *
+	 * @param array $args       Item IDs.
+	 */
+	public function drift_pr( $args ): void {
+		$result = ( new \AryanX\Axle\ConfigSync\PullRequest( $this->engine, $this->drift ) )->open( array_map( 'strval', $args ) );
+		if ( is_wp_error( $result ) ) {
+			\WP_CLI::error( $result->get_error_message() );
+		}
+
+		foreach ( $result['refused'] as $id => $why ) {
+			\WP_CLI::warning( $id . ': ' . $why );
+		}
+		\WP_CLI::success( sprintf( 'Opened pull request #%d: %s', $result['number'], $result['url'] ) );
+	}
+
+	/**
 	 * Shows the managed-in-git lock, or ends every open "Change it here anyway".
 	 *
 	 * WP-CLI is never locked: this command only reports what a person on a settings screen would meet on production.
