@@ -81,6 +81,26 @@ final class Secrets {
 	}
 
 	/**
+	 * Whether a value looks like a secret, by its key path and its shape alone.
+	 * No rules, no filters on the result, no WordPress database: the lint uses
+	 * it on a folder in a git checkout.
+	 *
+	 * @param string $id      Item ID.
+	 * @param string $pointer Where in the item's value.
+	 * @param mixed  $value   The leaf value.
+	 * @return bool
+	 */
+	public static function detect( string $id, string $pointer, $value ): bool {
+		if ( ! is_string( $value ) || '' === $value ) {
+			return false;
+		}
+
+		return ( self::key_matches( $id, $pointer ) && self::looks_like_key_value( $value ) )
+			|| ( self::key_matches( $id, $pointer, true ) && self::looks_like_any_secret( $value ) )
+			|| self::looks_random( $value );
+	}
+
+	/**
 	 * Whether a value is a secret.
 	 *
 	 * @param string $id      Item ID, such as options/acme_api_key.
@@ -89,12 +109,7 @@ final class Secrets {
 	 * @return bool
 	 */
 	public function is_secret( string $id, string $pointer, $value ): bool {
-		$secret = false;
-		if ( is_string( $value ) && '' !== $value && ! $this->rules->is_not_secret( $id, $pointer ) ) {
-			$secret = ( self::key_matches( $id, $pointer ) && self::looks_like_key_value( $value ) )
-				|| ( self::key_matches( $id, $pointer, true ) && self::looks_like_any_secret( $value ) )
-				|| self::looks_random( $value );
-		}
+		$secret = ! $this->rules->is_not_secret( $id, $pointer ) && self::detect( $id, $pointer, $value );
 
 		/**
 		 * Filters whether a value is treated as a secret, so it never goes into a file.
