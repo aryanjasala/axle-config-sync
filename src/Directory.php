@@ -374,6 +374,21 @@ final class Directory {
 	}
 
 	/**
+	 * Whether the web server hands out the config directory right now. A
+	 * cached "reachable" is checked again, so a fixed rule is noticed.
+	 *
+	 * @return bool
+	 */
+	public function is_served(): bool {
+		$result = $this->reachability();
+		if ( 'reachable' === $result ) {
+			$result = $this->reachability( true );
+		}
+
+		return 'reachable' === $result;
+	}
+
+	/**
 	 * The top folder inside the web root that holds the config, where the
 	 * .htaccess goes (the base folder on multisite, not each site's).
 	 *
