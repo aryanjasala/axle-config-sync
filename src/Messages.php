@@ -80,6 +80,14 @@ final class Messages {
 			'changed_since'      => __( 'These items changed after this apply, so undoing would overwrite newer changes: %s. Use "Undo anyway" to undo them.', 'axle-config-sync' ),
 			/* translators: %s: directory path. */
 			'not_writable'       => __( 'The config directory %s cannot be written. Make it writable, set AXLE_CONFIG_SYNC_DIR to a writable folder, or download the files as a zip.', 'axle-config-sync' ),
+			'pr_not_configured'  => __( 'Pull requests are off. Define AXLE_CONFIG_SYNC_GITHUB_TOKEN and AXLE_CONFIG_SYNC_GITHUB_REPO (owner/name) in wp-config.php.', 'axle-config-sync' ),
+			'pr_nothing'         => __( 'There is nothing to propose: none of these items can be written to a file.', 'axle-config-sync' ),
+			'pr_same'            => __( 'There is nothing to propose: the repository already has these values.', 'axle-config-sync' ),
+			'pr_branch'          => __( 'The branch name is not valid, so no pull request was opened.', 'axle-config-sync' ),
+			/* translators: %s: error text. */
+			'pr_http'            => __( 'GitHub could not be reached: %s', 'axle-config-sync' ),
+			/* translators: 1: HTTP status, 2: GitHub message. */
+			'pr_api'             => __( 'GitHub refused the request (%1$s): %2$s', 'axle-config-sync' ),
 			/* translators: %s: JSON pointers. */
 			'secret_in_file'     => __( 'Not written: a secret is still in plain text at %s. Mark it "not a secret" on the Track tab, or keep it out of the value.', 'axle-config-sync' ),
 			'never_sync'         => __( 'This item is never synced.', 'axle-config-sync' ),
