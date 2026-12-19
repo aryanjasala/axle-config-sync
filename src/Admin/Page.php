@@ -18,6 +18,7 @@ use AryanX\Axle\ConfigSync\Recorder;
 use AryanX\Axle\ConfigSync\Rules;
 use AryanX\Axle\ConfigSync\Service;
 use AryanX\Axle\ConfigSync\Settings;
+use AryanX\Axle\ConfigSync\Verifier;
 
 use const AryanX\Axle\ConfigSync\PLUGIN_FILE;
 use const AryanX\Axle\ConfigSync\VERSION;
@@ -102,7 +103,7 @@ final class Page implements Service {
 	public function register(): void {
 		add_action( 'admin_menu', array( $this, 'add_page' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( PLUGIN_FILE ), array( $this, 'action_links' ) );
-		foreach ( array( 'apply', 'export', 'bulk', 'track', 'track_add', 'lock_settings', 'undo', 'drift_check', 'drift_keep', 'drift_bulk', 'drift_expect', 'drift_expect_link', 'drift_notify', 'drift_download', 'import', 'dismiss_steps', 'recheck', 'record_start', 'record_stop', 'record_clear', 'record_track' ) as $action ) {
+		foreach ( array( 'apply', 'export', 'bulk', 'track', 'track_add', 'lock_settings', 'undo', 'drift_check', 'drift_keep', 'drift_bulk', 'drift_expect', 'drift_expect_link', 'drift_notify', 'drift_download', 'import', 'dismiss_steps', 'recheck', 'record_start', 'record_stop', 'record_clear', 'record_track', 'check_settings' ) as $action ) {
 			add_action( 'admin_post_axle_config_sync_' . $action, array( $this, 'handle_' . $action ) );
 		}
 	}
@@ -303,7 +304,32 @@ final class Page implements Service {
 			$message .= ' ' . sprintf( __( 'Applied with changes (a sanitize callback changed the value): %s.', 'axle-config-sync' ), implode( ', ', $result['changed'] ) );
 		}
 
+		if ( ! empty( $result['check'] ) ) {
+			$message .= ' ' . Verifier::message( $result['check'] );
+			if ( ! empty( $result['check']['undone'] ) ) {
+				$this->done( 'warning', $message, 'history' );
+				return;
+			}
+		}
+
 		$this->done( 'success', $message, 'history', array( 'applied' => (int) $result['changeset'] ), array( 'undo' => (int) $result['changeset'] ) );
+	}
+
+	/**
+	 * Track: the pages checked after an apply.
+	 */
+	public function handle_check_settings(): void {
+		$this->guard( 'axle_config_sync_check_settings' );
+
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Checked in guard().
+		$enabled = ! empty( $_POST['check_enabled'] );
+		$undo    = ! empty( $_POST['check_auto_undo'] );
+		$lines   = isset( $_POST['check_urls'] ) ? sanitize_textarea_field( wp_unslash( $_POST['check_urls'] ) ) : '';
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+
+		Verifier::save( $enabled, $lines, $undo );
+
+		$this->done( 'success', __( 'Page check settings saved.', 'axle-config-sync' ), 'track' );
 	}
 
 	/**

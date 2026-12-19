@@ -19,6 +19,7 @@ use AryanX\Axle\ConfigSync\Providers\Options;
 use AryanX\Axle\ConfigSync\Recorder;
 use AryanX\Axle\ConfigSync\Rules;
 use AryanX\Axle\ConfigSync\Settings;
+use AryanX\Axle\ConfigSync\Verifier;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -649,6 +650,7 @@ final class View {
 		echo '</section></form>';
 
 		$this->record_card();
+		$this->check_settings_card();
 		$this->lock_card();
 		$this->drift_alerts( $this->drift->state() );
 		$this->option_picker();
@@ -848,11 +850,67 @@ final class View {
 	}
 
 	/**
+	 * History: the result of the last page check after an apply.
+	 */
+	private function last_check_card(): void {
+		$check = Verifier::last();
+		if ( ! $check || empty( $check['pages'] ) ) {
+			return;
+		}
+
+		$tones  = array(
+			'ok'     => 'good',
+			'slow'   => 'warning',
+			'failed' => 'error',
+			'undone' => 'error',
+		);
+		$labels = array(
+			'ok'          => __( 'Loads', 'axle-config-sync' ),
+			'slow'        => __( 'Slow', 'axle-config-sync' ),
+			'failed'      => __( 'Broke', 'axle-config-sync' ),
+			'was_broken'  => __( 'Was already broken', 'axle-config-sync' ),
+			'not_checked' => __( 'Not checked', 'axle-config-sync' ),
+		);
+		$status = (string) ( $check['status'] ?? 'ok' );
+
+		echo '<section class="axle-card acs-check" aria-labelledby="acs-check-title"><h2 class="axle-card__title" id="acs-check-title">' . esc_html__( 'Page check after the last apply', 'axle-config-sync' ) . '</h2>';
+		echo '<p><span class="axle-badge axle-badge--' . esc_attr( $tones[ $status ] ?? 'neutral' ) . '">' . esc_html( ucfirst( $status ) ) . '</span> ' . esc_html( Verifier::message( $check ) ) . '</p>';
+		echo '<table class="widefat striped"><caption class="screen-reader-text">' . esc_html__( 'Pages checked', 'axle-config-sync' ) . '</caption><thead><tr><th scope="col">' . esc_html__( 'Page', 'axle-config-sync' ) . '</th><th scope="col">' . esc_html__( 'Result', 'axle-config-sync' ) . '</th><th scope="col">' . esc_html__( 'Response', 'axle-config-sync' ) . '</th></tr></thead><tbody>';
+		foreach ( (array) $check['pages'] as $page ) {
+			$page = \AryanX\Axle\ConfigSync\Messages::as_array( $page );
+			echo '<tr><td><code>' . esc_html( (string) ( $page['path'] ?? '' ) ) . '</code></td><td>' . esc_html( $labels[ $page['verdict'] ?? '' ] ?? '' ) . '</td><td>' . esc_html( ! empty( $page['code'] ) ? (string) $page['code'] : (string) ( $page['reason'] ?? '' ) ) . '</td></tr>';
+		}
+		echo '</tbody></table></section>';
+	}
+
+	/**
+	 * Track: the pages loaded after an apply, and whether a broken page undoes the change set.
+	 */
+	private function check_settings_card(): void {
+		$settings = Verifier::settings();
+		$saved    = get_option( Verifier::OPTION, array() );
+		$enabled  = is_array( $saved ) && ! empty( $saved['enabled'] );
+
+		echo '<section class="axle-card acs-check-settings" aria-labelledby="acs-check-settings-title"><h2 class="axle-card__title" id="acs-check-settings-title">' . esc_html__( 'Check pages after an apply', 'axle-config-sync' ) . '</h2>';
+		echo '<p>' . esc_html__( 'Name the pages that must keep working, such as the home page and the checkout. Before an apply writes anything they are loaded once; afterwards they are loaded again. A page that worked and is broken now (a server error, a critical error screen, a missing page) undoes the change set. A page that was already broken is left out, and a slow page is only reported. The requests go to this site itself.', 'axle-config-sync' ) . '</p>';
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="axle_config_sync_check_settings">';
+		wp_nonce_field( 'axle_config_sync_check_settings' );
+		echo '<table class="form-table" role="presentation"><tbody>';
+		echo '<tr><th scope="row">' . esc_html__( 'Check', 'axle-config-sync' ) . '</th><td><label><input type="checkbox" name="check_enabled" value="1"' . checked( $enabled, true, false ) . '> ' . esc_html__( 'Load the pages around every apply', 'axle-config-sync' ) . '</label><br><label><input type="checkbox" name="check_auto_undo" value="1"' . checked( $settings['auto_undo'], true, false ) . '> ' . esc_html__( 'Undo the change set when a page breaks', 'axle-config-sync' ) . '</label></td></tr>';
+		echo '<tr><th scope="row"><label for="acs-check-urls">' . esc_html__( 'Pages', 'axle-config-sync' ) . '</label></th><td><textarea id="acs-check-urls" name="check_urls" rows="4" class="large-text code" aria-describedby="acs-check-urls-help">' . esc_textarea( implode( "\n", $settings['urls'] ) ) . '</textarea><p class="description" id="acs-check-urls-help">' . esc_html__( 'One path per line, such as / or /checkout/. Up to 20, on this site only.', 'axle-config-sync' ) . '</p></td></tr>';
+		echo '</tbody></table>';
+		submit_button( __( 'Save page checks', 'axle-config-sync' ), 'secondary' );
+		echo '</form></section>';
+	}
+
+	/**
 	 * History: change sets with Undo.
 	 *
 	 * @param int $undo_anyway Change set to offer "Undo anyway" for.
 	 */
 	private function history_tab( int $undo_anyway ): void {
+		$this->last_check_card();
+
 		$rows = $this->engine->changesets()->recent( 50 );
 		if ( ! $rows ) {
 			echo '<div class="axle-empty acs-empty"><p>' . esc_html__( 'Nothing applied yet. Each apply shows up here with an Undo button.', 'axle-config-sync' ) . '</p><a class="button" href="' . esc_url( Page::url( 'status' ) ) . '">' . esc_html__( 'Open Status', 'axle-config-sync' ) . '</a></div>';

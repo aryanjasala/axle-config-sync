@@ -118,6 +118,11 @@
 				data: { ...body, items: items.slice( start, start + size ) },
 			} );
 			body.changeset = response.changeset || body.changeset;
+			if ( response.check && response.check.undone ) {
+				// A page broke and the change set was undone: stop, and show History.
+				window.location.href = data.history + '&checked=1';
+				return;
+			}
 			done = Math.min( items.length, start + size );
 			if ( progress ) {
 				progress.textContent = format( data.i18n.progress, done, items.length );
