@@ -76,7 +76,7 @@ final class PullRequest {
 		$base = self::setting( 'AXLE_CONFIG_SYNC_GITHUB_BASE', 'main' );
 		$path = trim( self::setting( 'AXLE_CONFIG_SYNC_GITHUB_PATH', 'axle-config' ), '/' );
 
-		if ( 1 !== preg_match( '#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#', $repo ) || 1 !== preg_match( '#^[A-Za-z0-9_./-]+$#', $base ) || 1 !== preg_match( '#^[A-Za-z0-9_./-]*$#', $path ) || false !== strpos( $path, '..' ) ) {
+		if ( 1 !== preg_match( '#^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$#', $repo ) || 0 === strpos( substr( $repo, (int) strpos( $repo, '/' ) + 1 ), '.' ) || 1 !== preg_match( '#^[A-Za-z0-9_./-]+$#', $base ) || 1 !== preg_match( '#^[A-Za-z0-9_./-]*$#', $path ) || false !== strpos( $path, '..' ) ) {
 			return null;
 		}
 
