@@ -75,6 +75,20 @@ final class DirectoryTest extends SyncTestCase {
 		$this->remove( $inside );
 	}
 
+	public function test_an_unknown_answer_is_not_cached_when_an_export_asks(): void {
+		$inside = WP_CONTENT_DIR . '/acs-' . uniqid();
+		mkdir( $inside, 0777, true );
+		Filters\expectApplied( 'axle_config_sync_directory' )->atLeast()->once()->andReturn( $inside );
+		Functions\when( 'wp_generate_password' )->justReturn( 'token123' );
+		Functions\when( 'delete_transient' )->justReturn( true );
+		Functions\when( 'is_wp_error' )->justReturn( true );
+		Functions\when( 'wp_remote_get' )->justReturn( new \WP_Error( 'http_request_failed', 'cURL error 7' ) );
+		Functions\expect( 'set_transient' )->never();
+
+		$this->assertSame( 'unknown', ( new Directory() )->reachability( true, false ) );
+		$this->remove( $inside );
+	}
+
 	public function test_the_nginx_rule_on_multisite_covers_the_base_folder_not_one_site(): void {
 		Functions\when( 'is_multisite' )->justReturn( true );
 		Functions\when( 'get_current_blog_id' )->justReturn( 3 );
