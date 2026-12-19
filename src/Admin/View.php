@@ -16,8 +16,10 @@ use AryanX\Axle\ConfigSync\Import\WpCfm;
 use AryanX\Axle\ConfigSync\Lock;
 use AryanX\Axle\ConfigSync\Pointer;
 use AryanX\Axle\ConfigSync\Providers\Options;
+use AryanX\Axle\ConfigSync\Recorder;
 use AryanX\Axle\ConfigSync\Rules;
 use AryanX\Axle\ConfigSync\Settings;
+use AryanX\Axle\ConfigSync\Verifier;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -57,18 +59,27 @@ final class View {
 	private ?Lock $lock;
 
 	/**
+	 * The recorder of settings changes.
+	 *
+	 * @var Recorder|null
+	 */
+	private ?Recorder $recorder;
+
+	/**
 	 * Sets up the view.
 	 *
-	 * @param Engine    $engine The engine.
-	 * @param Drift     $drift  The drift watch.
-	 * @param WpCfm     $wpcfm  The WP-CFM importer.
-	 * @param Lock|null $lock   The lock.
+	 * @param Engine        $engine The engine.
+	 * @param Drift         $drift  The drift watch.
+	 * @param WpCfm         $wpcfm  The WP-CFM importer.
+	 * @param Lock|null     $lock     The lock.
+	 * @param Recorder|null $recorder The recorder.
 	 */
-	public function __construct( Engine $engine, Drift $drift, WpCfm $wpcfm, ?Lock $lock = null ) {
-		$this->engine = $engine;
-		$this->drift  = $drift;
-		$this->wpcfm  = $wpcfm;
-		$this->lock   = $lock;
+	public function __construct( Engine $engine, Drift $drift, WpCfm $wpcfm, ?Lock $lock = null, ?Recorder $recorder = null ) {
+		$this->engine   = $engine;
+		$this->drift    = $drift;
+		$this->wpcfm    = $wpcfm;
+		$this->lock     = $lock;
+		$this->recorder = $recorder;
 	}
 
 	/**
@@ -606,6 +617,9 @@ final class View {
 		echo '<input type="hidden" name="action" value="axle_config_sync_track">';
 		wp_nonce_field( 'axle_config_sync_track' );
 		echo '<section class="axle-card"><h2 class="axle-card__title">' . esc_html__( 'Tracking rules', 'axle-config-sync' ) . '</h2>';
+		foreach ( $this->engine->rules()->warnings() as $warning ) {
+			echo '<div class="notice notice-warning inline"><p>' . esc_html( $warning ) . '</p></div>';
+		}
 		echo '<table class="form-table" role="presentation"><tbody>';
 		echo '<tr><th scope="row">' . esc_html__( 'Providers', 'axle-config-sync' ) . '</th><td><fieldset class="acs-providers"><legend class="screen-reader-text">' . esc_html__( 'Providers', 'axle-config-sync' ) . '</legend>';
 		foreach ( $this->engine->registry()->all() as $name => $provider ) {
@@ -635,9 +649,94 @@ final class View {
 		submit_button( __( 'Save tracking rules', 'axle-config-sync' ) );
 		echo '</section></form>';
 
+		$this->record_card();
+		$this->check_settings_card();
 		$this->lock_card();
 		$this->drift_alerts( $this->drift->state() );
 		$this->option_picker();
+	}
+
+	/**
+	 * A small admin-post form with one button.
+	 *
+	 * @param string $action Action name without the prefix.
+	 * @param string $label  Button label.
+	 * @param string $classes Button class.
+	 * @return string Escaped HTML.
+	 */
+	private function button_form( string $action, string $label, string $classes = 'button' ): string {
+		return '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="acs-inline-form"><input type="hidden" name="action" value="axle_config_sync_' . esc_attr( $action ) . '">'
+			. wp_nonce_field( 'axle_config_sync_' . $action, '_wpnonce', true, false )
+			. '<button type="submit" class="' . esc_attr( $classes ) . '">' . esc_html( $label ) . '</button></form>';
+	}
+
+	/**
+	 * Record: press Record, save a plugin's settings, press Stop, and pick
+	 * what changed.
+	 */
+	private function record_card(): void {
+		if ( ! $this->recorder ) {
+			return;
+		}
+
+		$state = $this->recorder->state();
+
+		echo '<section class="axle-card acs-record" aria-labelledby="acs-record-title"><h2 class="axle-card__title" id="acs-record-title">' . esc_html__( 'Record a settings change', 'axle-config-sync' ) . '</h2>';
+		echo '<p>' . esc_html__( 'Not sure which options a plugin keeps its settings in? Press Record, save that plugin\'s settings in another tab, then stop. The options that changed come back grouped, with a preview, ready to track.', 'axle-config-sync' ) . '</p>';
+
+		if ( 'idle' === $state['state'] ) {
+			echo $this->button_form( 'record_start', __( 'Start recording', 'axle-config-sync' ), 'button button-primary' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in button_form().
+			echo '</section>';
+			return;
+		}
+
+		if ( 'recording' === $state['state'] ) {
+			echo '<div class="notice notice-info inline"><p>' . esc_html(
+				sprintf(
+					/* translators: 1: number of options, 2: minutes. */
+					_n( 'Recording: %1$d option changed so far. It stops by itself after %2$d minutes.', 'Recording: %1$d options changed so far. It stops by itself after %2$d minutes.', count( $state['names'] ), 'axle-config-sync' ),
+					count( $state['names'] ),
+					Recorder::minutes()
+				)
+			) . '</p></div>';
+			echo '<div class="axle-toolbar">' . $this->button_form( 'record_stop', __( 'Stop recording', 'axle-config-sync' ), 'button button-primary' ) . $this->button_form( 'record_clear', __( 'Cancel', 'axle-config-sync' ) ) . '</div></section>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in button_form().
+			return;
+		}
+
+		if ( ! $state['names'] ) {
+			echo '<p>' . esc_html__( 'The recording saw no option that could be tracked. Core settings, caches, counters and options that are already tracked are left out.', 'axle-config-sync' ) . '</p>';
+			echo $this->button_form( 'record_start', __( 'Record again', 'axle-config-sync' ) ) . '</section>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in button_form().
+			return;
+		}
+
+		$active = array_map( 'strval', (array) get_option( 'active_plugins', array() ) );
+		$rows   = $this->recorder->review( array_keys( $state['names'] ), $this->engine->secrets(), $active );
+
+		if ( $state['full'] ) {
+			echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'The recording hit its limit, so some options are missing. Record a smaller change.', 'axle-config-sync' ) . '</p></div>';
+		}
+
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="axle_config_sync_record_track">';
+		wp_nonce_field( 'axle_config_sync_record_track' );
+		echo '<div class="axle-scroll" tabindex="0"><table class="widefat striped acs-record-table"><caption class="screen-reader-text">' . esc_html__( 'Options that changed while recording', 'axle-config-sync' ) . '</caption><thead><tr>';
+		echo '<td class="check-column"></td><th scope="col">' . esc_html__( 'Track', 'axle-config-sync' ) . '</th><th scope="col">' . esc_html__( 'Changed', 'axle-config-sync' ) . '</th><th scope="col">' . esc_html__( 'Matches now', 'axle-config-sync' ) . '</th><th scope="col">' . esc_html__( 'Plugin folder', 'axle-config-sync' ) . '</th></tr></thead><tbody>';
+		foreach ( $rows as $index => $row ) {
+			$id = 'acs-rec-' . $index;
+			echo '<tr><th scope="row" class="check-column"><input type="checkbox" name="patterns[]" id="' . esc_attr( $id ) . '" value="' . esc_attr( $row['pattern'] ) . '"' . checked( $row['narrow'], true, false ) . disabled( ! $row['narrow'], true, false ) . '><label class="screen-reader-text" for="' . esc_attr( $id ) . '">' . esc_html( $row['pattern'] ) . '</label></th>';
+			echo '<td><code>' . esc_html( $row['pattern'] ) . '</code>';
+			if ( $row['secrets'] > 0 ) {
+				echo ' <span class="axle-badge axle-badge--warning">' . esc_html( sprintf( /* translators: %d: number of values. */ _n( '%d secret masked', '%d secrets masked', $row['secrets'], 'axle-config-sync' ), $row['secrets'] ) ) . '</span>';
+			}
+			if ( count( $row['recorded'] ) > 1 || $row['recorded'][0] !== $row['pattern'] ) {
+				echo '<br><span class="description">' . esc_html( implode( ', ', array_slice( $row['recorded'], 0, 6 ) ) . ( count( $row['recorded'] ) > 6 ? ', ...' : '' ) ) . '</span>';
+			}
+			echo '</td><td>' . esc_html( (string) count( $row['recorded'] ) ) . '</td><td>' . esc_html( (string) $row['matches'] ) . '</td>';
+			echo '<td><label class="screen-reader-text" for="' . esc_attr( $id ) . '-owner">' . esc_html__( 'Plugin folder', 'axle-config-sync' ) . '</label><input type="text" class="regular-text code" id="' . esc_attr( $id ) . '-owner" name="owners[' . esc_attr( $row['pattern'] ) . ']" value="' . esc_attr( $row['owner'] ) . '"></td></tr>';
+		}
+		echo '</tbody></table></div>';
+		echo '<p class="description">' . esc_html__( 'Values are never shown. Secrets are written to the files as markers, not as text. The plugin folder is used for the version check on apply.', 'axle-config-sync' ) . '</p>';
+		submit_button( __( 'Track selected', 'axle-config-sync' ), 'primary', 'submit', false );
+		echo ' </form>' . $this->button_form( 'record_clear', __( 'Discard', 'axle-config-sync' ) ) . '</section>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in button_form().
 	}
 
 	/**
@@ -751,11 +850,67 @@ final class View {
 	}
 
 	/**
+	 * History: the result of the last page check after an apply.
+	 */
+	private function last_check_card(): void {
+		$check = Verifier::last();
+		if ( ! $check || empty( $check['pages'] ) ) {
+			return;
+		}
+
+		$tones  = array(
+			'ok'     => 'good',
+			'slow'   => 'warning',
+			'failed' => 'error',
+			'undone' => 'error',
+		);
+		$labels = array(
+			'ok'          => __( 'Loads', 'axle-config-sync' ),
+			'slow'        => __( 'Slow', 'axle-config-sync' ),
+			'failed'      => __( 'Broke', 'axle-config-sync' ),
+			'was_broken'  => __( 'Was already broken', 'axle-config-sync' ),
+			'not_checked' => __( 'Not checked', 'axle-config-sync' ),
+		);
+		$status = (string) ( $check['status'] ?? 'ok' );
+
+		echo '<section class="axle-card acs-check" aria-labelledby="acs-check-title"><h2 class="axle-card__title" id="acs-check-title">' . esc_html__( 'Page check after the last apply', 'axle-config-sync' ) . '</h2>';
+		echo '<p><span class="axle-badge axle-badge--' . esc_attr( $tones[ $status ] ?? 'neutral' ) . '">' . esc_html( ucfirst( $status ) ) . '</span> ' . esc_html( Verifier::message( $check ) ) . '</p>';
+		echo '<table class="widefat striped"><caption class="screen-reader-text">' . esc_html__( 'Pages checked', 'axle-config-sync' ) . '</caption><thead><tr><th scope="col">' . esc_html__( 'Page', 'axle-config-sync' ) . '</th><th scope="col">' . esc_html__( 'Result', 'axle-config-sync' ) . '</th><th scope="col">' . esc_html__( 'Response', 'axle-config-sync' ) . '</th></tr></thead><tbody>';
+		foreach ( (array) $check['pages'] as $page ) {
+			$page = \AryanX\Axle\ConfigSync\Messages::as_array( $page );
+			echo '<tr><td><code>' . esc_html( (string) ( $page['path'] ?? '' ) ) . '</code></td><td>' . esc_html( $labels[ $page['verdict'] ?? '' ] ?? '' ) . '</td><td>' . esc_html( ! empty( $page['code'] ) ? (string) $page['code'] : (string) ( $page['reason'] ?? '' ) ) . '</td></tr>';
+		}
+		echo '</tbody></table></section>';
+	}
+
+	/**
+	 * Track: the pages loaded after an apply, and whether a broken page undoes the change set.
+	 */
+	private function check_settings_card(): void {
+		$settings = Verifier::settings();
+		$saved    = get_option( Verifier::OPTION, array() );
+		$enabled  = is_array( $saved ) && ! empty( $saved['enabled'] );
+
+		echo '<section class="axle-card acs-check-settings" aria-labelledby="acs-check-settings-title"><h2 class="axle-card__title" id="acs-check-settings-title">' . esc_html__( 'Check pages after an apply', 'axle-config-sync' ) . '</h2>';
+		echo '<p>' . esc_html__( 'Name the pages that must keep working, such as the home page and the checkout. Before an apply writes anything they are loaded once; afterwards they are loaded again. A page that worked and is broken now (a server error, a critical error screen, a missing page) undoes the change set. A page that was already broken is left out, and a slow page is only reported. The requests go to this site itself.', 'axle-config-sync' ) . '</p>';
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="axle_config_sync_check_settings">';
+		wp_nonce_field( 'axle_config_sync_check_settings' );
+		echo '<table class="form-table" role="presentation"><tbody>';
+		echo '<tr><th scope="row">' . esc_html__( 'Check', 'axle-config-sync' ) . '</th><td><label><input type="checkbox" name="check_enabled" value="1"' . checked( $enabled, true, false ) . '> ' . esc_html__( 'Load the pages around every apply', 'axle-config-sync' ) . '</label><br><label><input type="checkbox" name="check_auto_undo" value="1"' . checked( $settings['auto_undo'], true, false ) . '> ' . esc_html__( 'Undo the change set when a page breaks', 'axle-config-sync' ) . '</label></td></tr>';
+		echo '<tr><th scope="row"><label for="acs-check-urls">' . esc_html__( 'Pages', 'axle-config-sync' ) . '</label></th><td><textarea id="acs-check-urls" name="check_urls" rows="4" class="large-text code" aria-describedby="acs-check-urls-help">' . esc_textarea( implode( "\n", $settings['urls'] ) ) . '</textarea><p class="description" id="acs-check-urls-help">' . esc_html__( 'One path per line, such as / or /checkout/. Up to 20, on this site only.', 'axle-config-sync' ) . '</p></td></tr>';
+		echo '</tbody></table>';
+		submit_button( __( 'Save page checks', 'axle-config-sync' ), 'secondary' );
+		echo '</form></section>';
+	}
+
+	/**
 	 * History: change sets with Undo.
 	 *
 	 * @param int $undo_anyway Change set to offer "Undo anyway" for.
 	 */
 	private function history_tab( int $undo_anyway ): void {
+		$this->last_check_card();
+
 		$rows = $this->engine->changesets()->recent( 50 );
 		if ( ! $rows ) {
 			echo '<div class="axle-empty acs-empty"><p>' . esc_html__( 'Nothing applied yet. Each apply shows up here with an Undo button.', 'axle-config-sync' ) . '</p><a class="button" href="' . esc_url( Page::url( 'status' ) ) . '">' . esc_html__( 'Open Status', 'axle-config-sync' ) . '</a></div>';

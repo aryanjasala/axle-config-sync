@@ -82,6 +82,18 @@ final class Messages {
 			'not_writable'       => __( 'The config directory %s cannot be written. Make it writable, set AXLE_CONFIG_SYNC_DIR to a writable folder, or download the files as a zip.', 'axle-config-sync' ),
 			/* translators: %s: JSON pointers. */
 			'secret_in_file'     => __( 'Not written: a secret is still in plain text at %s. Mark it "not a secret" on the Track tab, or keep it out of the value.', 'axle-config-sync' ),
+			/* translators: 1: number of pages. */
+			'check_ok'           => __( 'Checked %d page(s) after the apply: all load.', 'axle-config-sync' ),
+			/* translators: %s: pages. */
+			'check_slow'         => __( 'These pages were slow to answer after the apply, which can be the cache warming up: %s. Nothing was undone.', 'axle-config-sync' ),
+			/* translators: %s: pages. */
+			'check_failed'       => __( 'These pages worked before the apply and do not now: %s. Undo the change set from History.', 'axle-config-sync' ),
+			/* translators: 1: pages, 2: change set that was applied, 3: change set that undid it. */
+			'check_undone'       => __( 'These pages worked before the apply and did not after it: %1$s. Change set #%2$d was undone by change set #%3$d.', 'axle-config-sync' ),
+			/* translators: %s: pattern. */
+			'pattern_broad'      => __( 'The pattern "%s" is too broad and is ignored. Use a longer prefix, or set AXLE_CONFIG_SYNC_ALLOW_WILDCARD to true in wp-config.php to allow it.', 'axle-config-sync' ),
+			/* translators: 1: pattern, 2: limit. */
+			'pattern_capped'     => __( 'The pattern "%1$s" matches more than %2$d options, so only the first %2$d are tracked. Narrow it, or raise the limit with the axle_config_sync_pattern_limit filter.', 'axle-config-sync' ),
 			'never_sync'         => __( 'This item is never synced.', 'axle-config-sync' ),
 			'bad_file'           => __( 'The file is not valid JSON for this plugin.', 'axle-config-sync' ),
 			/* translators: %s: option name. */

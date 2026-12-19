@@ -62,6 +62,22 @@ A client turns comments back on in Settings > Discussion, and next week's deploy
 * WP-CLI, deploys and Config Sync's own apply are never blocked, and neither is anything while a staging copy runs. If the tracking rules or the folder cannot be read, nothing is locked. Axle Read-Only Mode is respected: no override is given during a freeze.
 * Switch it off on the Track tab, or with `define( 'AXLE_CONFIG_SYNC_LOCK', false );`. Options only for now: theme mods, widgets and menus are not locked.
 
+= Record what a settings screen changed =
+
+You changed the settings of a plugin on staging and cannot say which options that touched. Press **Start recording** on the Track tab, save the settings, press **Stop recording**.
+
+* The options that changed are listed, grouped into `prefix_*` patterns with the plugin that owns them. Tick the ones to track.
+* Transients, counters, timestamps and options already tracked are left out. Only option names are kept, never values, and a recording ends by itself after 30 minutes.
+* `wp axle-config-sync record start`, `status` and `track` do the same from the command line.
+
+= Check pages after an apply =
+
+A deploy applies settings and the checkout page is a white screen for ten minutes. On the Track tab, name the pages that must keep working. Config Sync loads them before and after every apply.
+
+* A page that worked and is broken now (a server error, a critical error screen, a missing page) undoes the change set by itself, and History says which page broke.
+* A page that was already broken is left out, and a slow page is only reported. The requests go to this site only.
+* It is off until you name pages, and "Undo the change set when a page breaks" can be switched off to only report. `wp axle-config-sync apply` and the REST route report the same result.
+
 = Moving from WP-CFM =
 
 WP-CFM was closed on WordPress.org in January 2026, and your deploy script may still call `wp config pull`. The Import card on the Status tab (shown while WP-CFM bundles exist) and `wp axle-config-sync import wp-cfm` read your bundles (the files in `wp-content/config` and the bundle list in the database, with or without WP-CFM active), show how each item maps and which cannot be mapped and why, and write Config Sync files. Nothing is applied to the site, and WP-CFM's files are left alone. Serialized values are decoded without loading any class; a value that holds a PHP object is left out with a reason. The reference has the commands side by side.
