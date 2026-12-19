@@ -397,6 +397,19 @@ test.describe( 'Axle Config Sync', () => {
 		wpEval( 'delete_option( "e2e_mask_smtp_pass" );' );
 	} );
 
+	test( 'lint fails on a committed secret, a machine-only address and a role with admin powers, and passes when clean', async () => {
+		wp( 'axle-config-sync', 'export', 'blogname' );
+		expect( exitCode( 'axle-config-sync', 'lint' ) ).toBe( 0 );
+
+		writeFile( 'options/e2e_lint.json', { schema: 1, provider: 'options', id: 'options/e2e_lint', owner: 'core', value: { smtp_pass: 'abc', site: 'http://shop.test/x' } } );
+		writeFile( 'roles/e2e_lint_role.json', { schema: 1, provider: 'roles', id: 'roles/e2e_lint_role', owner: 'core', value: { name: 'Lint', capabilities: { read: true, manage_options: true } } } );
+
+		expect( exitCode( 'axle-config-sync', 'lint' ) ).toBe( 1 );
+		expect( exitCode( 'axle-config-sync', 'lint', '--rules=role_caps' ) ).toBe( 1 );
+		expect( exitCode( 'axle-config-sync', 'lint', '--rules=secret' ) ).toBe( 1 );
+		expect( wp( 'axle-config-sync', 'lint', '--hook' ) ).toContain( 'axle-config-sync lint --dir=' );
+	} );
+
 	test( 'an editor gets 403 on the screen, the REST route and the abilities', async ( { browser } ) => {
 		if ( ! succeeds( 'user', 'get', 'acs-editor' ) ) {
 			wp( 'user', 'create', 'acs-editor', 'acs-editor@example.com', '--role=editor', '--user_pass=editor-pass-123' );
