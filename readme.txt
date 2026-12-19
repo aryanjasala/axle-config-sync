@@ -62,6 +62,13 @@ A client turns comments back on in Settings > Discussion, and next week's deploy
 * WP-CLI, deploys and Config Sync's own apply are never blocked, and neither is anything while a staging copy runs. If the tracking rules or the folder cannot be read, nothing is locked. Axle Read-Only Mode is respected: no override is given during a freeze.
 * Switch it off on the Track tab, or with `define( 'AXLE_CONFIG_SYNC_LOCK', false );`. Options only for now: theme mods, widgets and menus are not locked.
 
+= Drift as a pull request =
+
+Someone changed a setting on production and your files live in git. Instead of writing the file on the server, open a pull request with the live value.
+
+* Set `AXLE_CONFIG_SYNC_GITHUB_TOKEN` and `AXLE_CONFIG_SYNC_GITHUB_REPO` in wp-config.php. The token is never saved in the database. Without it nothing is offered.
+* Pick items on the Drift tab and choose "Open a pull request with the site values", or run `wp axle-config-sync drift-pr`.
+
 = Moving from WP-CFM =
 
 WP-CFM was closed on WordPress.org in January 2026, and your deploy script may still call `wp config pull`. The Import card on the Status tab (shown while WP-CFM bundles exist) and `wp axle-config-sync import wp-cfm` read your bundles (the files in `wp-content/config` and the bundle list in the database, with or without WP-CFM active), show how each item maps and which cannot be mapped and why, and write Config Sync files. Nothing is applied to the site, and WP-CFM's files are left alone. Serialized values are decoded without loading any class; a value that holds a PHP object is left out with a reason. The reference has the commands side by side.
@@ -161,6 +168,8 @@ Activating plugins from a file would let anyone who can push to the repository s
 This plugin makes no external calls unless you ask for one. It sends one request to its own site, to check whether the config directory is served over HTTP.
 
 The drift webhook is the only call to another server. It is off until you enter an address under Settings > Config Sync > Track > Alerts. When you do, the plugin sends a JSON POST to that address for each new drift. The body holds the site URL, the environment name, and for each drifted setting its ID, label, the value in the files and on the site (secrets masked, long values cut), who changed it and when. The service you point it at has its own terms and privacy policy. The drift email goes through your site's normal mail setup.
+
+The pull request feature is the second call to another server, and it is off until you define a GitHub token in wp-config.php. When you use it, the plugin sends the changed config files (secrets masked), a branch name and a pull request title and description to the GitHub API at api.github.com, using your token. It talks to the one repository you name. GitHub's terms (https://docs.github.com/en/site-policy/github-terms/github-terms-of-service) and privacy statement (https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) apply.
 
 == Changelog ==
 
