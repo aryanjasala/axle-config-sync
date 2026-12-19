@@ -386,6 +386,18 @@ test.describe( 'Axle Config Sync', () => {
 		}
 	} );
 
+	test( 'pull requests stay off without a GitHub token', async ( { page } ) => {
+		expect( exitCode( 'axle-config-sync', 'drift-pr' ) ).not.toBe( 0 );
+
+		wp( 'option', 'update', 'blogname', 'Before drift' );
+		wp( 'axle-config-sync', 'export', 'blogname' );
+		wp( 'option', 'update', 'blogname', 'After drift' );
+		expect( exitCode( 'axle-config-sync', 'drift', '--check', '--format=count' ) ).toBe( 1 );
+		await page.goto( SCREEN + '&tab=drift' );
+		await expect( page.locator( '#acs-drift-bulk option[value="keep"]' ) ).toHaveCount( 1 );
+		await expect( page.locator( '#acs-drift-bulk option[value="pr"]' ) ).toHaveCount( 0 );
+	} );
+
 	test( 'an editor gets 403 on the screen, the REST route and the abilities', async ( { browser } ) => {
 		if ( ! succeeds( 'user', 'get', 'acs-editor' ) ) {
 			wp( 'user', 'create', 'acs-editor', 'acs-editor@example.com', '--role=editor', '--user_pass=editor-pass-123' );
