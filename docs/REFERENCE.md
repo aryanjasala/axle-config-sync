@@ -185,6 +185,21 @@ When nothing sets it, the live value is kept and the screen says so. Mark false 
 
 Export refuses to write a file that still has a plain secret (for example one an `axle_config_sync_export_value` filter put back). `wp axle-config-sync secrets check` scans the folder for CI. No ability, REST route or CLI output shows a secret's value.
 
+## Drift as a pull request
+
+On a site where git owns the files, "Keep site value" should not write a file on the server. With a GitHub token set, the Drift tab offers **Open a pull request with the site values** (bulk action) and `wp axle-config-sync drift-pr [<item>...]` does the same. Config Sync makes a branch from the base branch, commits the changed files (secrets masked, the same text as an export) and opens a pull request that lists each item and who changed it. Nothing is written on the server. Merge the pull request, then deploy.
+
+Set these in `wp-config.php` or the environment. The token is never read from the database and never stored:
+
+| Constant | Meaning |
+| --- | --- |
+| `AXLE_CONFIG_SYNC_GITHUB_TOKEN` | A fine-grained token with Contents and Pull requests write access to the one repository. Without it nothing is offered. |
+| `AXLE_CONFIG_SYNC_GITHUB_REPO` | `owner/name` |
+| `AXLE_CONFIG_SYNC_GITHUB_BASE` | Base branch, default `main` |
+| `AXLE_CONFIG_SYNC_GITHUB_PATH` | Folder of the config files in the repository, default `axle-config` |
+
+A file the repository already holds with the same contents is left out. The only server called is the GitHub API (`api.github.com`, or the address from `axle_config_sync_github_api_url` for GitHub Enterprise).
+
 ## Environments
 
 The environment is `AXLE_CONFIG_SYNC_ENV` when defined, else Axle's shared environment check (`wp_get_environment_type()`, filtered by `axle_environment_type`, which Staging Guard answers on copies), filtered by `axle_config_sync_environment`. `env/<environment>.json` sets values for that environment:
@@ -244,6 +259,11 @@ Options only: theme mods, widgets, menus, navigation and roles are not locked, a
 | `axle_config_sync_lock_managed` | `bool $managed, string $option` | true when the option is tracked and has a file |
 | `axle_config_sync_lock_option_capability` | `string $capability, string $option` | `manage_options` |
 | `axle_config_sync_lock_override_minutes` | `int $minutes` | 30 (5 to 1440) |
+| `axle_config_sync_github_api_url` | `string $url` | `https://api.github.com` |
+| `axle_config_sync_github_timeout` | `int $seconds` | 20 (5 to 60) |
+| `axle_config_sync_pull_request_branch` | `string $branch, string[] $items` | `axle-config-sync/drift-<date>-<random>` |
+| `axle_config_sync_pull_request_title` | `string $title, string[] $items` | |
+| `axle_config_sync_pull_request_body` | `string $body, string[] $items` | item IDs, files and who changed them, no values |
 | `axle_config_sync_directory` | `string $path` | `wp-content/axle-config` or `AXLE_CONFIG_SYNC_DIR` |
 | `axle_config_sync_site_directory` | `string $folder, int $blog_id` | `sites/<blog_id>` |
 | `axle_config_sync_probe_url` | `string $url` | URL of the probe file |
@@ -313,6 +333,7 @@ add_filter( 'axle_config_sync_capability', fn () => 'manage_network_options' );
 | `axle_config_sync_drift_detected` | `array $new, array $items` |
 | `axle_config_sync_drift_notified` | `string $channel, array $new` |
 | `axle_config_sync_drift_kept` | `string[] $items` |
+| `axle_config_sync_pull_request_opened` | `array $result, string[] $items` |
 | `axle_config_sync_drift_expected_changed` | `string[] $items` |
 | `axle_config_sync_wpcfm_imported` | `array $written, string[] $bundles, string[] $tracked` |
 
@@ -388,6 +409,7 @@ Permission: the `axle_config_sync_capability` capability. No ability can choose 
 | `wp axle-config-sync providers [<provider> on\|off] [--format=]` | Show the providers, or turn one on or off (the checkboxes on the Track tab) |
 | `wp axle-config-sync env` | The environment and where it came from |
 | `wp axle-config-sync drift [--check] [--format=]` | Settings changed on the site after their files were written. Exit 1 when any. `--check` runs the full check and sends alerts |
+| `wp axle-config-sync drift-pr [<item>...]` | Open a GitHub pull request with the live values of drifted items instead of writing files |
 | `wp axle-config-sync expected list\|add\|remove [<item>...]` | The expected list |
 | `wp axle-config-sync lock [status\|end] [--format=]` | The managed settings and open overrides, or end every open override. WP-CLI itself is never locked |
 | `wp axle-config-sync drift-alerts [--email=on\|off] [--email-to=] [--webhook=]` | Show or set the email and webhook |
