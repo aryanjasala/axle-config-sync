@@ -16,6 +16,7 @@ use AryanX\Axle\ConfigSync\Import\WpCfm;
 use AryanX\Axle\ConfigSync\Lock;
 use AryanX\Axle\ConfigSync\Pointer;
 use AryanX\Axle\ConfigSync\Providers\Options;
+use AryanX\Axle\ConfigSync\Recorder;
 use AryanX\Axle\ConfigSync\Rules;
 use AryanX\Axle\ConfigSync\Settings;
 
@@ -57,18 +58,27 @@ final class View {
 	private ?Lock $lock;
 
 	/**
+	 * The recorder of settings changes.
+	 *
+	 * @var Recorder|null
+	 */
+	private ?Recorder $recorder;
+
+	/**
 	 * Sets up the view.
 	 *
-	 * @param Engine    $engine The engine.
-	 * @param Drift     $drift  The drift watch.
-	 * @param WpCfm     $wpcfm  The WP-CFM importer.
-	 * @param Lock|null $lock   The lock.
+	 * @param Engine        $engine The engine.
+	 * @param Drift         $drift  The drift watch.
+	 * @param WpCfm         $wpcfm  The WP-CFM importer.
+	 * @param Lock|null     $lock     The lock.
+	 * @param Recorder|null $recorder The recorder.
 	 */
-	public function __construct( Engine $engine, Drift $drift, WpCfm $wpcfm, ?Lock $lock = null ) {
-		$this->engine = $engine;
-		$this->drift  = $drift;
-		$this->wpcfm  = $wpcfm;
-		$this->lock   = $lock;
+	public function __construct( Engine $engine, Drift $drift, WpCfm $wpcfm, ?Lock $lock = null, ?Recorder $recorder = null ) {
+		$this->engine   = $engine;
+		$this->drift    = $drift;
+		$this->wpcfm    = $wpcfm;
+		$this->lock     = $lock;
+		$this->recorder = $recorder;
 	}
 
 	/**
@@ -638,9 +648,93 @@ final class View {
 		submit_button( __( 'Save tracking rules', 'axle-config-sync' ) );
 		echo '</section></form>';
 
+		$this->record_card();
 		$this->lock_card();
 		$this->drift_alerts( $this->drift->state() );
 		$this->option_picker();
+	}
+
+	/**
+	 * A small admin-post form with one button.
+	 *
+	 * @param string $action Action name without the prefix.
+	 * @param string $label  Button label.
+	 * @param string $classes Button class.
+	 * @return string Escaped HTML.
+	 */
+	private function button_form( string $action, string $label, string $classes = 'button' ): string {
+		return '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="acs-inline-form"><input type="hidden" name="action" value="axle_config_sync_' . esc_attr( $action ) . '">'
+			. wp_nonce_field( 'axle_config_sync_' . $action, '_wpnonce', true, false )
+			. '<button type="submit" class="' . esc_attr( $classes ) . '">' . esc_html( $label ) . '</button></form>';
+	}
+
+	/**
+	 * Record: press Record, save a plugin's settings, press Stop, and pick
+	 * what changed.
+	 */
+	private function record_card(): void {
+		if ( ! $this->recorder ) {
+			return;
+		}
+
+		$state = $this->recorder->state();
+
+		echo '<section class="axle-card acs-record" aria-labelledby="acs-record-title"><h2 class="axle-card__title" id="acs-record-title">' . esc_html__( 'Record a settings change', 'axle-config-sync' ) . '</h2>';
+		echo '<p>' . esc_html__( 'Not sure which options a plugin keeps its settings in? Press Record, save that plugin\'s settings in another tab, then stop. The options that changed come back grouped, with a preview, ready to track.', 'axle-config-sync' ) . '</p>';
+
+		if ( 'idle' === $state['state'] ) {
+			echo $this->button_form( 'record_start', __( 'Start recording', 'axle-config-sync' ), 'button button-primary' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in button_form().
+			echo '</section>';
+			return;
+		}
+
+		if ( 'recording' === $state['state'] ) {
+			echo '<div class="notice notice-info inline"><p>' . esc_html(
+				sprintf(
+					/* translators: 1: number of options, 2: minutes. */
+					_n( 'Recording: %1$d option changed so far. It stops by itself after %2$d minutes.', 'Recording: %1$d options changed so far. It stops by itself after %2$d minutes.', count( $state['names'] ), 'axle-config-sync' ),
+					count( $state['names'] ),
+					Recorder::minutes()
+				)
+			) . '</p></div>';
+			echo '<div class="axle-toolbar">' . $this->button_form( 'record_stop', __( 'Stop recording', 'axle-config-sync' ), 'button button-primary' ) . $this->button_form( 'record_clear', __( 'Cancel', 'axle-config-sync' ) ) . '</div></section>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in button_form().
+			return;
+		}
+
+		if ( ! $state['names'] ) {
+			echo '<p>' . esc_html__( 'The recording saw no option that could be tracked. Core settings, caches, counters and options that are already tracked are left out.', 'axle-config-sync' ) . '</p>';
+			echo $this->button_form( 'record_start', __( 'Record again', 'axle-config-sync' ) ) . '</section>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in button_form().
+			return;
+		}
+
+		$active = array_map( 'strval', (array) get_option( 'active_plugins', array() ) );
+		$rows   = $this->recorder->review( array_keys( $state['names'] ), $this->engine->secrets(), $active );
+
+		if ( $state['full'] ) {
+			echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'The recording hit its limit, so some options are missing. Record a smaller change.', 'axle-config-sync' ) . '</p></div>';
+		}
+
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="axle_config_sync_record_track">';
+		wp_nonce_field( 'axle_config_sync_record_track' );
+		echo '<div class="axle-scroll" tabindex="0"><table class="widefat striped acs-record-table"><caption class="screen-reader-text">' . esc_html__( 'Options that changed while recording', 'axle-config-sync' ) . '</caption><thead><tr>';
+		echo '<td class="check-column"></td><th scope="col">' . esc_html__( 'Track', 'axle-config-sync' ) . '</th><th scope="col">' . esc_html__( 'Changed', 'axle-config-sync' ) . '</th><th scope="col">' . esc_html__( 'Matches now', 'axle-config-sync' ) . '</th><th scope="col">' . esc_html__( 'Plugin folder', 'axle-config-sync' ) . '</th></tr></thead><tbody>';
+		foreach ( $rows as $index => $row ) {
+			$id = 'acs-rec-' . $index;
+			echo '<tr><th scope="row" class="check-column"><input type="checkbox" name="patterns[]" id="' . esc_attr( $id ) . '" value="' . esc_attr( $row['pattern'] ) . '"' . checked( $row['narrow'], true, false ) . disabled( ! $row['narrow'], true, false ) . '><label class="screen-reader-text" for="' . esc_attr( $id ) . '">' . esc_html( $row['pattern'] ) . '</label></th>';
+			echo '<td><code>' . esc_html( $row['pattern'] ) . '</code>';
+			if ( $row['secrets'] > 0 ) {
+				echo ' <span class="axle-badge axle-badge--warning">' . esc_html( sprintf( /* translators: %d: number of values. */ _n( '%d secret masked', '%d secrets masked', $row['secrets'], 'axle-config-sync' ), $row['secrets'] ) ) . '</span>';
+			}
+			if ( count( $row['recorded'] ) > 1 || $row['recorded'][0] !== $row['pattern'] ) {
+				echo '<br><span class="description">' . esc_html( implode( ', ', array_slice( $row['recorded'], 0, 6 ) ) . ( count( $row['recorded'] ) > 6 ? ', ...' : '' ) ) . '</span>';
+			}
+			echo '</td><td>' . esc_html( (string) count( $row['recorded'] ) ) . '</td><td>' . esc_html( (string) $row['matches'] ) . '</td>';
+			echo '<td><label class="screen-reader-text" for="' . esc_attr( $id ) . '-owner">' . esc_html__( 'Plugin folder', 'axle-config-sync' ) . '</label><input type="text" class="regular-text code" id="' . esc_attr( $id ) . '-owner" name="owners[' . esc_attr( $row['pattern'] ) . ']" value="' . esc_attr( $row['owner'] ) . '"></td></tr>';
+		}
+		echo '</tbody></table></div>';
+		echo '<p class="description">' . esc_html__( 'Values are never shown. Secrets are written to the files as markers, not as text. The plugin folder is used for the version check on apply.', 'axle-config-sync' ) . '</p>';
+		submit_button( __( 'Track selected', 'axle-config-sync' ), 'primary', 'submit', false );
+		echo ' </form>' . $this->button_form( 'record_clear', __( 'Discard', 'axle-config-sync' ) ) . '</section>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in button_form().
 	}
 
 	/**
