@@ -16,6 +16,7 @@ use AryanX\Axle\ConfigSync\Import\WpCfm;
 use AryanX\Axle\ConfigSync\Lock;
 use AryanX\Axle\ConfigSync\Pointer;
 use AryanX\Axle\ConfigSync\Providers\Options;
+use AryanX\Axle\ConfigSync\PullRequest;
 use AryanX\Axle\ConfigSync\Rules;
 use AryanX\Axle\ConfigSync\Settings;
 
@@ -1038,6 +1039,9 @@ final class View {
 		echo '<select name="bulk" id="acs-drift-bulk"><option value="">' . esc_html__( 'Bulk actions', 'axle-config-sync' ) . '</option>';
 		if ( $writable ) {
 			echo '<option value="keep">' . esc_html__( 'Keep site values (write to files)', 'axle-config-sync' ) . '</option>';
+		}
+		if ( PullRequest::configured() ) {
+			echo '<option value="pr">' . esc_html__( 'Open a pull request with the site values', 'axle-config-sync' ) . '</option>';
 		}
 		echo '<option value="putback">' . esc_html__( 'Put back from files (preview first)', 'axle-config-sync' ) . '</option>';
 		echo '<option value="expect">' . esc_html__( 'Expect these changes', 'axle-config-sync' ) . '</option></select> ';

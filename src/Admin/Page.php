@@ -14,6 +14,7 @@ use AryanX\Axle\ConfigSync\Import\WpCfm;
 use AryanX\Axle\ConfigSync\Lock;
 use AryanX\Axle\ConfigSync\Messages;
 use AryanX\Axle\ConfigSync\Providers\Options;
+use AryanX\Axle\ConfigSync\PullRequest;
 use AryanX\Axle\ConfigSync\Rules;
 use AryanX\Axle\ConfigSync\Service;
 use AryanX\Axle\ConfigSync\Settings;
@@ -528,7 +529,7 @@ final class Page implements Service {
 		$ids = isset( $_POST['items'] ) ? array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['items'] ) ) : array();
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 
-		if ( ! in_array( $do, array( 'keep', 'putback', 'expect' ), true ) ) {
+		if ( ! in_array( $do, array( 'keep', 'putback', 'expect', 'pr' ), true ) ) {
 			$this->done( 'error', __( 'Choose a bulk action first.', 'axle-config-sync' ), 'drift' );
 			return;
 		}
@@ -558,7 +559,33 @@ final class Page implements Service {
 			return;
 		}
 
+		if ( 'pr' === $do ) {
+			$this->handle_drift_pull_request( $ids );
+			return;
+		}
+
 		$this->handle_drift_keep_ids( $ids, false );
+	}
+
+	/**
+	 * Drift: propose the live values to git as a pull request.
+	 *
+	 * @param string[] $ids Item IDs.
+	 */
+	private function handle_drift_pull_request( array $ids ): void {
+		$result = ( new PullRequest( $this->engine, $this->drift ) )->open( $ids );
+		if ( is_wp_error( $result ) ) {
+			$this->done( 'error', $result->get_error_message(), 'drift' );
+			return;
+		}
+
+		$message = sprintf(
+			/* translators: 1: pull request number, 2: address. */
+			__( 'Opened pull request #%1$d: %2$s. Nothing was written on this server. Merge it, then deploy.', 'axle-config-sync' ),
+			$result['number'],
+			$result['url']
+		);
+		$this->done( $result['refused'] ? 'warning' : 'success', $message, 'drift', array(), array( 'refused' => $result['refused'] ) );
 	}
 
 	/**
