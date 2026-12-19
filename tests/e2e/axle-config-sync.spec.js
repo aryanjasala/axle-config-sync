@@ -386,6 +386,13 @@ test.describe( 'Axle Config Sync', () => {
 		}
 	} );
 
+	test( 'a bare wildcard in the rules file is ignored and reported on the Track tab', async ( { page } ) => {
+		writeFile( 'config-sync.json', { schema: 1, providers: {}, options: [ '*', 'e2e_wild_*' ], owners: {}, not_secret: [] } );
+
+		await page.goto( SCREEN + '&tab=track' );
+		await expect( page.locator( '.acs-page .notice-warning.inline', { hasText: 'too broad' } ) ).toBeVisible();
+	} );
+
 	test( 'an editor gets 403 on the screen, the REST route and the abilities', async ( { browser } ) => {
 		if ( ! succeeds( 'user', 'get', 'acs-editor' ) ) {
 			wp( 'user', 'create', 'acs-editor', 'acs-editor@example.com', '--role=editor', '--user_pass=editor-pass-123' );

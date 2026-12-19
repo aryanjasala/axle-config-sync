@@ -113,6 +113,10 @@ final class Command {
 			\WP_CLI\Utils\format_items( $format, $items, array( 'item', 'provider', 'state', 'danger', 'notes' ) );
 		}
 
+		foreach ( $this->engine->rules()->warnings() as $warning ) {
+			\WP_CLI::warning( $warning );
+		}
+
 		$counts = Engine::counts( $all );
 		if ( $counts['conflict'] > 0 ) {
 			\WP_CLI::halt( 2 );
