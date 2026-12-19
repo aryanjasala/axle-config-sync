@@ -173,7 +173,7 @@ add_filter( 'axle_config_sync_url_placeholders', function ( array $map ) {
 
 ## Secrets
 
-A string is a secret when its item and key path has one of the words `key`, `secret`, `token`, `password`, `passwd`, `api`, `license`, `licence`, `private`, `auth`, `credential`, `webhook` (as whole words, 8 characters or more, no spaces), or when it looks random (32 characters or more, letters and digits, high entropy). It is written as `{"$secret":"ACME_API_KEY"}`.
+A string is a secret when its item and key path has one of the words `key`, `secret`, `token`, `password`, `passwd`, `pass`, `pwd`, `passphrase`, `dsn`, `bearer`, `signing`, `cert`, `api`, `license`, `licence`, `private`, `auth`, `credential`, `webhook` (as whole words). Under `key`, `api`, `license`, `auth`, `webhook` and `cert` the value needs 8 characters or more and no spaces. Under `secret`, `token`, `password`, `passwd`, `pass`, `pwd`, `passphrase`, `dsn`, `bearer`, `signing`, `credential` and `private` any value counts, whatever its length or spaces, unless it is a plain flag such as `yes`, `valid` or `0`. A string also counts when it looks random (32 characters or more, no spaces, high entropy: letters and digits, or mixed case letters). It is written as `{"$secret":"ACME_API_KEY"}`.
 
 Apply resolves `NAME` from, in order:
 
@@ -184,6 +184,16 @@ Apply resolves `NAME` from, in order:
 When nothing sets it, the live value is kept and the screen says so. Mark false positives on the Track tab ("Not secrets", as `item` or `item#/pointer`); the marks are saved in `config-sync.json`.
 
 Export refuses to write a file that still has a plain secret (for example one an `axle_config_sync_export_value` filter put back). `wp axle-config-sync secrets check` scans the folder for CI. No ability, REST route or CLI output shows a secret's value.
+
+## Lint the config folder
+
+`wp axle-config-sync lint` reads the files in the config folder (or `--dir=<folder>`, such as a git checkout) and fails with exit code 1 when one of them holds:
+
+- `secret`: a value that looks like a secret (the same detection as the export, applied to the file as it will be committed).
+- `home_url`: a hard-coded address of this site or of one machine (`localhost`, `127.0.0.1`, a `.local` or `.test` host), where a `{{home_url}}` placeholder belongs.
+- `role_caps`: a role other than `administrator` holding a capability that hands over the site, such as `manage_options`, `install_plugins` or `promote_users`.
+
+`--rules=secret,home_url` picks the checks, `--format=json` is for scripts. `wp axle-config-sync lint --hook` prints a git pre-commit hook that runs the lint. Without WordPress, for CI: `php bin/lint.php <folder>` with the same options and the same exit codes (2 on a usage error).
 
 ## Environments
 
@@ -244,6 +254,8 @@ Options only: theme mods, widgets, menus, navigation and roles are not locked, a
 | `axle_config_sync_lock_managed` | `bool $managed, string $option` | true when the option is tracked and has a file |
 | `axle_config_sync_lock_option_capability` | `string $capability, string $option` | `manage_options` |
 | `axle_config_sync_lock_override_minutes` | `int $minutes` | 30 (5 to 1440) |
+| `axle_config_sync_lint_capabilities` | `string[] $caps` | the capabilities flagged on a role that is not trusted |
+| `axle_config_sync_lint_trusted_roles` | `string[] $roles` | `administrator` |
 | `axle_config_sync_directory` | `string $path` | `wp-content/axle-config` or `AXLE_CONFIG_SYNC_DIR` |
 | `axle_config_sync_site_directory` | `string $folder, int $blog_id` | `sites/<blog_id>` |
 | `axle_config_sync_probe_url` | `string $url` | URL of the probe file |
@@ -254,6 +266,7 @@ Options only: theme mods, widgets, menus, navigation and roles are not locked, a
 | `axle_config_sync_ignored_options` | `string[] $patterns` | transients, caches, counters, timestamps |
 | `axle_config_sync_never_sync` | `string[] $patterns` | URLs, versions, cron, salts, keys; salts stay blocked |
 | `axle_config_sync_secret_key_patterns` | `string[] $words` | key, secret, token, ... |
+| `axle_config_sync_strong_secret_key_patterns` | `string[] $words` | secret, token, password, pass, pwd, dsn, ...: any non-flag value under these is masked |
 | `axle_config_sync_is_secret` | `bool $secret, string $id, string $pointer, mixed $value` | |
 | `axle_config_sync_secret` | `string\|null $value, string $name` | constant, then environment |
 | `axle_config_sync_reference_fields` | `array $fields` | item => path => type |
@@ -385,6 +398,7 @@ Permission: the `axle_config_sync_capability` capability. No ability can choose 
 | `wp axle-config-sync track <option-or-pattern> [--owner=]` / `untrack` | Tracking rules |
 | `wp axle-config-sync secrets check [--dir=]` | Exit 1 when a file holds a secret |
 | `wp axle-config-sync secrets mark <item[#/pointer]>` | Mark a value as not a secret ("Not secrets" on the Track tab) |
+| `wp axle-config-sync lint [--dir=] [--rules=] [--format=] [--hook]` | Exit 1 when a file holds a secret, a hard-coded address or a risky role. `--hook` prints a pre-commit hook |
 | `wp axle-config-sync providers [<provider> on\|off] [--format=]` | Show the providers, or turn one on or off (the checkboxes on the Track tab) |
 | `wp axle-config-sync env` | The environment and where it came from |
 | `wp axle-config-sync drift [--check] [--format=]` | Settings changed on the site after their files were written. Exit 1 when any. `--check` runs the full check and sends alerts |

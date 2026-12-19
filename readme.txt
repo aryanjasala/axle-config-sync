@@ -62,6 +62,12 @@ A client turns comments back on in Settings > Discussion, and next week's deploy
 * WP-CLI, deploys and Config Sync's own apply are never blocked, and neither is anything while a staging copy runs. If the tracking rules or the folder cannot be read, nothing is locked. Axle Read-Only Mode is respected: no override is given during a freeze.
 * Switch it off on the Track tab, or with `define( 'AXLE_CONFIG_SYNC_LOCK', false );`. Options only for now: theme mods, widgets and menus are not locked.
 
+= Lint before you commit =
+
+`wp axle-config-sync lint` checks the config folder for a value that looks like a secret, a hard-coded home or machine address, and a role other than an administrator that can manage options, install plugins or promote users. It exits 1 when it finds one.
+
+* `wp axle-config-sync lint --hook` prints a git pre-commit hook. `php bin/lint.php <folder>` does the same in CI without WordPress.
+
 = Moving from WP-CFM =
 
 WP-CFM was closed on WordPress.org in January 2026, and your deploy script may still call `wp config pull`. The Import card on the Status tab (shown while WP-CFM bundles exist) and `wp axle-config-sync import wp-cfm` read your bundles (the files in `wp-content/config` and the bundle list in the database, with or without WP-CFM active), show how each item maps and which cannot be mapped and why, and write Config Sync files. Nothing is applied to the site, and WP-CFM's files are left alone. Serialized values are decoded without loading any class; a value that holds a PHP object is left out with a reason. The reference has the commands side by side.
