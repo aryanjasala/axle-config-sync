@@ -206,6 +206,16 @@ final class LockTest extends SyncTestCase {
 		$this->assertArrayNotHasKey( Lock::OVERRIDES, $this->options );
 	}
 
+	public function test_a_person_without_the_capability_gets_the_same_answer_for_any_option(): void {
+		Functions\when( 'current_user_can' )->justReturn( false );
+
+		$managed   = $this->lock()->grant( 'blogname' );
+		$unmanaged = $this->lock( false )->grant( 'not_an_option' );
+
+		$this->assertSame( 'axle_config_sync_lock_forbidden', $managed->get_error_code() );
+		$this->assertSame( 'axle_config_sync_lock_forbidden', $unmanaged->get_error_code() );
+	}
+
 	public function test_the_capability_has_a_filter_per_option(): void {
 		Filters\expectApplied( 'axle_config_sync_lock_option_capability' )->once()->with( 'manage_options', 'blogname' )->andReturn( 'edit_theme_options' );
 
