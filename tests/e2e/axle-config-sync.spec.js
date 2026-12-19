@@ -390,7 +390,7 @@ test.describe( 'Axle Config Sync', () => {
 		writeFile( 'config-sync.json', { schema: 1, providers: {}, options: [ '*', 'e2e_wild_*' ], owners: {}, not_secret: [] } );
 
 		await page.goto( SCREEN + '&tab=track' );
-		await expect( page.locator( '.notice-warning.inline' ).first() ).toContainText( 'too broad' );
+		await expect( page.locator( '.acs-page .notice-warning.inline', { hasText: 'too broad' } ) ).toBeVisible();
 	} );
 
 	test( 'an editor gets 403 on the screen, the REST route and the abilities', async ( { browser } ) => {
