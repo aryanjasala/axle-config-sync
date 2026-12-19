@@ -98,6 +98,13 @@ final class Engine {
 	private Manifest $manifest;
 
 	/**
+	 * The page check around an apply.
+	 *
+	 * @var Verifier
+	 */
+	private Verifier $verifier;
+
+	/**
 	 * Parsed files, per request.
 	 *
 	 * @var array<string, array|null>
@@ -123,6 +130,16 @@ final class Engine {
 		$this->secrets    = new Secrets( $rules );
 		$this->env        = new Environment( $directory );
 		$this->manifest   = new Manifest( $directory );
+		$this->verifier   = new Verifier();
+	}
+
+	/**
+	 * The page check that runs around an apply.
+	 *
+	 * @return Verifier
+	 */
+	public function verifier(): Verifier {
+		return $this->verifier;
 	}
 
 	/**
@@ -876,7 +893,57 @@ final class Engine {
 			return $result;
 		}
 
-		return $this->write_items( $rows, $to_apply, $args, $result );
+		$baseline = $this->verifier->baseline();
+		$result   = $this->write_items( $rows, $to_apply, $args, $result );
+
+		if ( null !== $baseline && is_array( $result ) && $result['changeset'] > 0 && $result['applied'] ) {
+			$result['check'] = $this->check_after( $baseline, (int) $result['changeset'] );
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Loads the named pages again after an apply, and undoes the change set
+	 * when one that worked before is broken now.
+	 *
+	 * @param array $baseline  What each page did before the apply.
+	 * @param int   $changeset The change set just applied.
+	 * @return array The check result.
+	 */
+	private function check_after( array $baseline, int $changeset ): array {
+		$check = $this->verifier->verify( $baseline, $changeset );
+
+		if ( 'failed' === $check['status'] && Verifier::settings()['auto_undo'] ) {
+			$undo = $this->undo( $changeset, true, 'auto' );
+			if ( is_wp_error( $undo ) ) {
+				$check['undo_error'] = $undo->get_error_message();
+			} else {
+				$check['undone'] = (int) $undo['changeset'];
+				$check['status'] = 'undone';
+
+				/**
+				 * Fires when a failed page check undid a change set by itself.
+				 *
+				 * @param int      $undo_id   The change set that did the undo.
+				 * @param int      $changeset The change set that was undone.
+				 * @param string[] $pages     The pages that broke.
+				 */
+				do_action( 'axle_config_sync_auto_undone', $check['undone'], $changeset, (array) $check['failed'] );
+			}
+		}
+
+		Verifier::remember( $check );
+
+		/**
+		 * Fires after the pages were checked following an apply.
+		 *
+		 * @param array $check     Result: status (ok, slow, failed, undone), pages, failed, slow, undone.
+		 * @param int   $changeset The change set applied.
+		 */
+		do_action( 'axle_config_sync_checked', $check, $changeset );
+
+		return $check;
 	}
 
 	/**
