@@ -28,6 +28,8 @@ final class LockTest extends SyncTestCase {
 	protected function setUp(): void {
 		parent::setUp();
 
+		$GLOBALS['pagenow'] = 'options.php';
+
 		Functions\when( 'wp_installing' )->justReturn( false );
 		Functions\when( 'wp_doing_cron' )->justReturn( false );
 		Functions\when( 'is_user_logged_in' )->justReturn( true );
@@ -41,7 +43,7 @@ final class LockTest extends SyncTestCase {
 		Functions\when( 'wp_date' )->justReturn( '14:30' );
 
 		$this->seen = array();
-		foreach ( array( 'axle_config_sync_lock_refused', 'axle_config_sync_lock_override_granted' ) as $action ) {
+		foreach ( array( 'axle_config_sync_lock_refused', 'axle_config_sync_lock_override_granted', 'axle_config_sync_lock_passed' ) as $action ) {
 			Actions\expectDone( $action )->zeroOrMoreTimes()->whenHappen(
 				function ( ...$args ) use ( $action ) {
 					$this->seen[ $action ][] = $args;
@@ -72,6 +74,32 @@ final class LockTest extends SyncTestCase {
 
 		$this->assertSame( 'Old', $lock->guard( 'New', 'blogname', 'Old' ) );
 		$this->assertSame( 'blogname', $this->seen['axle_config_sync_lock_refused'][0][0] );
+	}
+
+	public function test_a_write_outside_a_settings_save_goes_through_and_is_recorded(): void {
+		$GLOBALS['pagenow'] = 'admin-ajax.php';
+		$lock               = $this->lock();
+
+		$this->assertSame( 'New', $lock->guard( 'New', 'blogname', 'Old' ) );
+		$this->assertSame( array( array( 'blogname', 1 ) ), $this->seen['axle_config_sync_lock_passed'] ?? array() );
+		$this->assertArrayNotHasKey( 'axle_config_sync_lock_refused', $this->seen );
+	}
+
+	public function test_the_core_settings_screens_count_as_settings_saves(): void {
+		$lock = $this->lock();
+		foreach ( array( 'options.php', 'options-permalink.php', 'options-privacy.php' ) as $screen ) {
+			$GLOBALS['pagenow'] = $screen;
+			$this->assertTrue( $lock->is_settings_save( 'blogname' ), $screen );
+		}
+		$GLOBALS['pagenow'] = 'themes.php';
+		$this->assertFalse( $lock->is_settings_save( 'blogname' ) );
+	}
+
+	public function test_the_context_filter_can_widen_or_narrow_the_lock(): void {
+		$GLOBALS['pagenow'] = 'themes.php';
+		Filters\expectApplied( 'axle_config_sync_lock_context' )->once()->with( false, 'blogname' )->andReturn( true );
+
+		$this->assertSame( 'Old', $this->lock()->guard( 'New', 'blogname', 'Old' ) );
 	}
 
 	public function test_a_setting_without_a_file_is_not_managed(): void {
