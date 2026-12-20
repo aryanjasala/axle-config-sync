@@ -414,7 +414,7 @@ test.describe( 'Axle Config Sync', () => {
 		await expect( row ).toHaveCount( 1 );
 		await expect( row ).toContainText( 'acsrec_*' );
 		await page.getByRole( 'button', { name: 'Track selected', exact: true } ).click();
-		await expect( page.locator( '.acs-notice, .notice' ).first() ).toContainText( 'Now tracking: acsrec_*' );
+		await expect( page.locator( '.acs-page .notice' ).first() ).toContainText( 'Now tracking: acsrec_*' );
 
 		expect( readFile( 'config-sync.json' ).options ).toContain( 'acsrec_*' );
 		wpEval( 'delete_option( "acsrec_mode" ); delete_option( "acsrec_size" ); delete_option( "acsrec_last_run" ); update_option( "blogdescription", "Just another WordPress site" );' );
