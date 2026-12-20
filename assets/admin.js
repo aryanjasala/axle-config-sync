@@ -109,7 +109,6 @@
 			inactive_theme: !! form.querySelector( '[name="inactive_theme"]' ),
 			changeset: 0,
 		};
-		let done = 0;
 		busy( form, true );
 		for ( let start = 0; start < items.length; start += size ) {
 			const response = await window.wp.apiFetch( {
@@ -123,7 +122,7 @@
 				window.location.href = data.history + '&checked=1';
 				return;
 			}
-			done = Math.min( items.length, start + size );
+			const done = Math.min( items.length, start + size );
 			if ( progress ) {
 				progress.textContent = format( data.i18n.progress, done, items.length );
 			}
