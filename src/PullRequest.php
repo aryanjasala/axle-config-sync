@@ -114,6 +114,10 @@ final class PullRequest {
 		$files   = array();
 		$refused = array();
 		foreach ( $ids as $id ) {
+			if ( ! isset( $drifted[ $id ] ) ) {
+				$refused[ $id ] = __( 'Not changed on this site.', 'axle-config-sync' );
+				continue;
+			}
 			$provider = $this->engine->registry()->for_item( $id );
 			if ( ! $provider || ! $provider->exists( $id ) ) {
 				$refused[ $id ] = __( 'Not on this site.', 'axle-config-sync' );

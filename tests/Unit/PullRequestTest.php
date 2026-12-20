@@ -202,6 +202,15 @@ final class PullRequestTest extends SyncTestCase {
 		$this->assertArrayNotHasKey( 'sha', $put['body'], 'A file that is new has no sha.' );
 	}
 
+	public function test_an_item_that_did_not_drift_is_refused_and_nothing_is_sent(): void {
+		$this->memory->store['other'] = 'Not drifted';
+
+		$result = $this->pull_request()->open( array( 'memory/other' ) );
+
+		$this->assertWPError( $result );
+		$this->assertSame( array(), $this->calls );
+	}
+
 	public function test_an_existing_file_is_updated_with_its_sha(): void {
 		$this->remote = '{"old":true}';
 
