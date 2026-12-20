@@ -102,7 +102,6 @@
 
 	async function chunked( form, items ) {
 		const size = Math.max( 1, parseInt( form.getAttribute( 'data-batch' ), 10 ) || data.batchSize );
-		const progress = form.querySelector( '.acs-progress' );
 		const body = {
 			allow_dangerous: !! form.querySelector( '[name="confirm_dangerous"]:checked' ),
 			force: !! form.querySelector( '[name="force"]:checked' ),
@@ -123,6 +122,7 @@
 				return;
 			}
 			const done = Math.min( items.length, start + size );
+			const progress = form.querySelector( '.acs-progress' );
 			if ( progress ) {
 				progress.textContent = format( data.i18n.progress, done, items.length );
 			}
