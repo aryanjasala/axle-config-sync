@@ -394,14 +394,15 @@ test.describe( 'Axle Config Sync', () => {
 	} );
 
 	test( 'recording groups the options a save changed into patterns, and tracks the ones picked', async ( { page } ) => {
+		wpEval( 'delete_option( "acsrec_mode" ); delete_option( "acsrec_size" ); delete_option( "acsrec_last_run" );' );
 		await page.goto( SCREEN + '&tab=track' );
 		await page.getByRole( 'button', { name: 'Start recording' } ).click();
 		await expect( page.locator( '.acs-record' ) ).toContainText( 'Recording: 0 options changed so far' );
 
 		// The same person saves two options of one plugin, one counter and one core setting.
-		wp( '--user=admin', 'option', 'update', 'e2e_rec_mode', 'on' );
-		wp( '--user=admin', 'option', 'update', 'e2e_rec_size', '5' );
-		wp( '--user=admin', 'option', 'update', 'e2e_rec_last_run', '123' );
+		wp( '--user=admin', 'option', 'update', 'acsrec_mode', 'on' );
+		wp( '--user=admin', 'option', 'update', 'acsrec_size', '5' );
+		wp( '--user=admin', 'option', 'update', 'acsrec_last_run', '123' );
 		wp( '--user=admin', 'option', 'update', 'blogdescription', 'Recorded' );
 
 		await page.reload();
@@ -410,25 +411,26 @@ test.describe( 'Axle Config Sync', () => {
 
 		const row = page.locator( '.acs-record-table tbody tr' );
 		await expect( row ).toHaveCount( 1 );
-		await expect( row ).toContainText( 'e2e_rec_*' );
+		await expect( row ).toContainText( 'acsrec_*' );
 		await page.getByRole( 'button', { name: 'Track selected' } ).click();
-		await expect( page.locator( '.acs-notice, .notice' ).first() ).toContainText( 'Now tracking: e2e_rec_*' );
+		await expect( page.locator( '.acs-notice, .notice' ).first() ).toContainText( 'Now tracking: acsrec_*' );
 
-		expect( readFile( 'config-sync.json' ).options ).toContain( 'e2e_rec_*' );
-		wpEval( 'delete_option( "e2e_rec_mode" ); delete_option( "e2e_rec_size" ); delete_option( "e2e_rec_last_run" ); update_option( "blogdescription", "Just another WordPress site" );' );
+		expect( readFile( 'config-sync.json' ).options ).toContain( 'acsrec_*' );
+		wpEval( 'delete_option( "acsrec_mode" ); delete_option( "acsrec_size" ); delete_option( "acsrec_last_run" ); update_option( "blogdescription", "Just another WordPress site" );' );
 	} );
 
 	test( 'the record command works from WP-CLI for one person', async () => {
+		wpEval( 'delete_option( "acscli_one" ); delete_option( "acscli_two" );' );
 		wp( 'axle-config-sync', 'record', 'start', '--user=admin' );
-		wp( '--user=admin', 'option', 'update', 'e2e_cli_one', '1' );
-		wp( '--user=admin', 'option', 'update', 'e2e_cli_two', '2' );
+		wp( '--user=admin', 'option', 'update', 'acscli_one', '1' );
+		wp( '--user=admin', 'option', 'update', 'acscli_two', '2' );
 
 		const rows = JSON.parse( wp( 'axle-config-sync', 'record', 'status', '--user=admin', '--format=json' ).split( '\n' ).filter( ( line ) => line.startsWith( '[' ) ).join( '' ) );
-		expect( rows.map( ( row ) => row.pattern ) ).toEqual( [ 'e2e_cli_*' ] );
+		expect( rows.map( ( row ) => row.pattern ) ).toEqual( [ 'acscli_*' ] );
 
 		wp( 'axle-config-sync', 'record', 'track', '--user=admin' );
-		expect( readFile( 'config-sync.json' ).options ).toContain( 'e2e_cli_*' );
-		wpEval( 'delete_option( "e2e_cli_one" ); delete_option( "e2e_cli_two" );' );
+		expect( readFile( 'config-sync.json' ).options ).toContain( 'acscli_*' );
+		wpEval( 'delete_option( "acscli_one" ); delete_option( "acscli_two" );' );
 	} );
 
 	test( 'an editor gets 403 on the screen, the REST route and the abilities', async ( { browser } ) => {

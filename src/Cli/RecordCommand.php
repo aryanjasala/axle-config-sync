@@ -186,11 +186,11 @@ final class RecordCommand {
 			);
 		}
 
+		\WP_CLI::log( sprintf( 'State: %s.', $state['state'] ) );
 		if ( 'count' === $format ) {
 			\WP_CLI::line( (string) count( $rows ) );
 		} elseif ( $rows ) {
 			\WP_CLI\Utils\format_items( $format, $rows, array( 'pattern', 'changed', 'matches', 'secrets', 'owner', 'narrow' ) );
 		}
-		\WP_CLI::log( sprintf( 'State: %s.', $state['state'] ) );
 	}
 }
