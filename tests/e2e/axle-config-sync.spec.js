@@ -394,6 +394,7 @@ test.describe( 'Axle Config Sync', () => {
 	} );
 
 	test( 'recording groups the options a save changed into patterns, and tracks the ones picked', async ( { page } ) => {
+		wp( 'axle-config-sync', 'record', 'clear', '--user=admin' );
 		wpEval( 'delete_option( "acsrec_mode" ); delete_option( "acsrec_size" ); delete_option( "acsrec_last_run" );' );
 		await page.goto( SCREEN + '&tab=track' );
 		await page.getByRole( 'button', { name: 'Start recording' } ).click();
@@ -412,7 +413,7 @@ test.describe( 'Axle Config Sync', () => {
 		const row = page.locator( '.acs-record-table tbody tr' );
 		await expect( row ).toHaveCount( 1 );
 		await expect( row ).toContainText( 'acsrec_*' );
-		await page.getByRole( 'button', { name: 'Track selected' } ).click();
+		await page.getByRole( 'button', { name: 'Track selected', exact: true } ).click();
 		await expect( page.locator( '.acs-notice, .notice' ).first() ).toContainText( 'Now tracking: acsrec_*' );
 
 		expect( readFile( 'config-sync.json' ).options ).toContain( 'acsrec_*' );
