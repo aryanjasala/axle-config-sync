@@ -35,7 +35,7 @@ Where it lives:
 - `define( 'AXLE_CONFIG_SYNC_DIR', '/srv/repo/config' );` in wp-config.php moves it, ideally outside the web root.
 - `axle_config_sync_directory` filters the path. On multisite each site gets `sites/<blog_id>/` (`axle_config_sync_site_directory`).
 
-nginx ignores `.htaccess`. The screen and Site Health request a probe file (`reachability-check.json`, the same type as the real files) over HTTP, cache the answer for an hour, and show the result:
+nginx ignores `.htaccess`. An export (screen, WP-CLI, REST) is refused while the probe says the directory is served, so values are never written to a public URL; `axle_config_sync_refuse_when_served` turns that off. The screen and Site Health request a probe file (`reachability-check.json`, the same type as the real files) over HTTP, cache the answer for an hour, and show the result:
 
 | Result | Screen | Site Health |
 | --- | --- | --- |
@@ -240,7 +240,7 @@ On the Track tab, **Check pages after an apply** names the pages that must keep 
 
 ## Managed in git, locked on production
 
-On production, a setting that is tracked and has a file in the config directory is managed in git. A save through a core settings screen, the Customizer or `/wp/v2/settings` is refused (through `pre_update_option` and a REST check), and the screen says so:
+On production, a setting that is tracked and has a file in the config directory is managed in git. A save through a core settings screen (`options.php`, Permalinks, Privacy), the Customizer or `/wp/v2/settings` is refused (through `pre_update_option` and a REST check), and the screen says so. A plugin or theme that writes a managed option on its own (a setup wizard, a "set as homepage" action, a theme switch) is not refused: the write goes through, fires `axle_config_sync_lock_passed`, and shows up as drift. The `axle_config_sync_lock_context` filter widens or narrows that:
 
 - On Settings > General, Writing, Reading, Discussion, Media, Permalinks and Privacy each managed field gets a "Managed in git" badge, and one notice lists them, each with **Change it here anyway**. In the Customizer a managed control gets a warning. A refused save shows "Not saved" with the same button on the next screen. The block editor shows the refusal as a notice with the button (the shared "ask at the wall" data in `axle_wall`).
 - **Change it here anyway** needs the capability that owns the setting (`manage_options` for the core screens, filtered per option by `axle_config_sync_lock_option_capability`). It lasts 30 minutes by default (5 to 1440, set on the Track tab or with `axle_config_sync_lock_override_minutes`). Only the person who chose it can save during that time. It is written to Activity Log with Undo when that plugin is active, and it fires `axle_config_sync_lock_override_granted`.
@@ -263,7 +263,9 @@ Options only: theme mods, widgets, menus, navigation and roles are not locked, a
 | `axle_config_sync_lock_managed` | `bool $managed, string $option` | true when the option is tracked and has a file |
 | `axle_config_sync_lock_option_capability` | `string $capability, string $option` | `manage_options` |
 | `axle_config_sync_lock_override_minutes` | `int $minutes` | 30 (5 to 1440) |
+| `axle_config_sync_refuse_when_served` | `bool $refuse` | true: an export is refused while the web server hands out the config directory |
 | `axle_config_sync_allow_wildcard` | `bool $allowed` | false, or true when `AXLE_CONFIG_SYNC_ALLOW_WILDCARD` is true: a bare `*` or a pattern with fewer than 3 fixed characters is ignored otherwise |
+| `axle_config_sync_lock_context` | `bool $is_save, string $option` | true on the core settings screens, a REST settings save and a Customizer save |
 | `axle_config_sync_pattern_limit` | `int $limit` | 5000 (500 to 50000): options one `prefix_*` pattern may track |
 | `axle_config_sync_record_minutes` | `int $minutes` | 30 (1 to 240): how long a recording runs |
 | `axle_config_sync_record_limit` | `int $limit` | 300 (10 to 2000): different options one recording keeps |
@@ -335,6 +337,7 @@ add_filter( 'axle_config_sync_capability', fn () => 'manage_network_options' );
 | `axle_config_sync_record_tracked` | `string[] $patterns, int $user_id` |
 | `axle_config_sync_checked` | `array $check, int $changeset` |
 | `axle_config_sync_auto_undone` | `int $undo_id, int $changeset, string[] $pages` |
+| `axle_config_sync_lock_passed` | `string $option, int $user_id` |
 | `axle_config_sync_lock_override_granted` | `string $option, int $until, int $user_id` |
 | `axle_config_sync_apply_started` | `int $changeset_id, string[] $items` |
 | `axle_config_sync_item_applied` | `string $id, mixed $before, mixed $after` |

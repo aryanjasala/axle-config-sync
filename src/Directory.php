@@ -328,10 +328,11 @@ final class Directory {
 	 * Whether the web server hands out files from the directory: reachable,
 	 * blocked, outside (not in the web root) or unknown (the request failed).
 	 *
-	 * @param bool $fresh Ignore the cached result.
+	 * @param bool $fresh        Ignore the cached result.
+	 * @param bool $keep_unknown Cache an "unknown" answer too. An export passes false: a request from WP-CLI or cron that cannot reach the site must not hide the answer from the screen.
 	 * @return string
 	 */
-	public function reachability( bool $fresh = false ): string {
+	public function reachability( bool $fresh = false, bool $keep_unknown = true ): string {
 		if ( ! $this->inside_web_root() ) {
 			return 'outside';
 		}
@@ -368,9 +369,26 @@ final class Directory {
 			$this->delete( self::PROBE );
 		}
 
-		set_transient( self::TRANSIENT, $result, HOUR_IN_SECONDS );
+		if ( $keep_unknown || 'unknown' !== $result ) {
+			set_transient( self::TRANSIENT, $result, HOUR_IN_SECONDS );
+		}
 
 		return $result;
+	}
+
+	/**
+	 * Whether the web server hands out the config directory right now. A
+	 * cached "reachable" is checked again, so a fixed rule is noticed.
+	 *
+	 * @return bool
+	 */
+	public function is_served(): bool {
+		$result = $this->reachability( false, false );
+		if ( 'reachable' === $result ) {
+			$result = $this->reachability( true, false );
+		}
+
+		return 'reachable' === $result;
 	}
 
 	/**

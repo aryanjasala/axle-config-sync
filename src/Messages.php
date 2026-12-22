@@ -80,6 +80,8 @@ final class Messages {
 			'changed_since'      => __( 'These items changed after this apply, so undoing would overwrite newer changes: %s. Use "Undo anyway" to undo them.', 'axle-config-sync' ),
 			/* translators: %s: directory path. */
 			'not_writable'       => __( 'The config directory %s cannot be written. Make it writable, set AXLE_CONFIG_SYNC_DIR to a writable folder, or download the files as a zip.', 'axle-config-sync' ),
+			/* translators: %s: nginx rule. */
+			'directory_served'   => __( 'Not exported: the web server hands out the config directory, so anyone could download the files. Add this rule to the server block of the site config, reload nginx, then try again. Or move the directory outside the web root with AXLE_CONFIG_SYNC_DIR in wp-config.php. %s', 'axle-config-sync' ),
 			/* translators: %s: JSON pointers. */
 			'secret_in_file'     => __( 'Not written: a secret is still in plain text at %s. Mark it "not a secret" on the Track tab, or keep it out of the value.', 'axle-config-sync' ),
 			/* translators: 1: number of pages. */

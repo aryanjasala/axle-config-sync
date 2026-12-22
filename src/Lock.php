@@ -41,6 +41,13 @@ final class Lock implements Service {
 	private static int $bypass = 0;
 
 	/**
+	 * Whether the request being dispatched is a /wp/v2/settings save.
+	 *
+	 * @var bool
+	 */
+	private static bool $rest_settings = false;
+
+	/**
 	 * Per-request answers to "is this option managed", by name.
 	 *
 	 * @var array<string, bool>
@@ -313,6 +320,20 @@ final class Lock implements Service {
 			return $value;
 		}
 
+		if ( ! $this->is_settings_save( $name ) ) {
+			/**
+			 * Fires when a managed setting was written outside a settings save
+			 * (a setup wizard, a "set as homepage" action, a theme switch). The
+			 * write goes through and shows up as drift.
+			 *
+			 * @param string $name    Option name.
+			 * @param int    $user_id The signed-in person.
+			 */
+			do_action( 'axle_config_sync_lock_passed', $name, get_current_user_id() );
+
+			return $value;
+		}
+
 		$this->flash( 'refused', $name );
 
 		/**
@@ -327,6 +348,32 @@ final class Lock implements Service {
 	}
 
 	/**
+	 * Whether the current write is a settings save: the core settings screens
+	 * (options.php and the Permalinks and Privacy screens), a REST settings
+	 * save or a Customizer save. Other writes (a plugin or theme changing an
+	 * option on its own) are let through and only show up as drift.
+	 *
+	 * @param string $name Option name.
+	 * @return bool
+	 */
+	public function is_settings_save( string $name ): bool {
+		global $pagenow;
+
+		$screens = array( 'options.php', 'options-permalink.php', 'options-privacy.php' );
+		$yes     = in_array( (string) $pagenow, $screens, true ) || self::$rest_settings || ( function_exists( 'doing_action' ) && doing_action( 'customize_save' ) );
+
+		/**
+		 * Filters whether the write of a managed option counts as a settings
+		 * save, and so is refused on production. Return true to lock writes from
+		 * everywhere, false to let them through.
+		 *
+		 * @param bool   $is_save Default true on the core settings screens, a REST settings save and the Customizer.
+		 * @param string $name    Option name.
+		 */
+		return (bool) apply_filters( 'axle_config_sync_lock_context', $yes, $name );
+	}
+
+	/**
 	 * Refuses a /wp/v2/settings save of a managed option, with an error the
 	 * editor shows as a notice with the "Change it here anyway" button.
 	 *
@@ -336,7 +383,9 @@ final class Lock implements Service {
 	 * @return mixed
 	 */
 	public function guard_rest( $result, $server, $request ) {
-		if ( null !== $result || ! $request instanceof \WP_REST_Request || '/wp/v2/settings' !== $request->get_route() || 'GET' === $request->get_method() ) {
+		self::$rest_settings = $request instanceof \WP_REST_Request && '/wp/v2/settings' === $request->get_route() && 'GET' !== $request->get_method();
+
+		if ( null !== $result || ! self::$rest_settings ) {
 			return $result;
 		}
 
@@ -482,11 +531,12 @@ final class Lock implements Service {
 	 * @return int|\WP_Error When it ends (Unix time), or why not.
 	 */
 	public function grant( string $name ) {
-		if ( ! $this->is_managed( $name ) ) {
-			return new \WP_Error( 'axle_config_sync_not_managed', Messages::get( 'lock_not_managed', $name ), array( 'status' => 404 ) );
-		}
+		// Capability first, so a person without it learns nothing about which options are managed.
 		if ( ! current_user_can( $this->capability_for( $name ) ) ) {
 			return new \WP_Error( 'axle_config_sync_lock_forbidden', Messages::get( 'lock_forbidden' ), array( 'status' => 403 ) );
+		}
+		if ( ! $this->is_managed( $name ) ) {
+			return new \WP_Error( 'axle_config_sync_not_managed', Messages::get( 'lock_not_managed', $name ), array( 'status' => 404 ) );
 		}
 		if ( $this->frozen() ) {
 			return new \WP_Error( 'axle_config_sync_frozen', Messages::get( 'lock_frozen' ), array( 'status' => 423 ) );
