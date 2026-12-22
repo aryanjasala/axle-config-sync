@@ -201,6 +201,20 @@ final class Rules {
 	}
 
 	/**
+	 * Warnings about the tracking rules, for the Track tab and `status`.
+	 *
+	 * @return string[]
+	 */
+	public function warnings(): array {
+		$out = array();
+		foreach ( Providers\Options::capped_patterns( $this->tracked() ) as $pattern ) {
+			$out[] = Messages::get( 'pattern_capped', $pattern, Providers\Options::pattern_limit() );
+		}
+
+		return $out;
+	}
+
+	/**
 	 * Adds a name or pattern to the tracked list.
 	 *
 	 * @param string $pattern Name or pattern.
