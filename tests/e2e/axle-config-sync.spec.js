@@ -398,6 +398,78 @@ test.describe( 'Axle Config Sync', () => {
 		await expect( page.locator( '#acs-drift-bulk option[value="pr"]' ) ).toHaveCount( 0 );
 	} );
 
+	test( 'a short password under a tracked pattern is masked on export', async () => {
+		writeFile( 'config-sync.json', { schema: 1, providers: {}, options: [ 'e2e_mask_*' ], owners: {}, not_secret: [] } );
+		wpEval( 'update_option( "e2e_mask_smtp_pass", "abc" );' );
+
+		wp( 'axle-config-sync', 'export', 'e2e_mask_smtp_pass' );
+		expect( allFileText() ).not.toContain( '"abc"' );
+		expect( allFileText() ).toContain( '$secret' );
+
+		wpEval( 'delete_option( "e2e_mask_smtp_pass" );' );
+	} );
+
+	test( 'lint fails on a committed secret, a machine-only address and a role with admin powers, and passes when clean', async () => {
+		wp( 'axle-config-sync', 'export', 'blogname' );
+		expect( exitCode( 'axle-config-sync', 'lint' ) ).toBe( 0 );
+
+		writeFile( 'options/e2e_lint.json', { schema: 1, provider: 'options', id: 'options/e2e_lint', owner: 'core', value: { smtp_pass: 'abc', site: 'http://shop.test/x' } } );
+		writeFile( 'roles/e2e_lint_role.json', { schema: 1, provider: 'roles', id: 'roles/e2e_lint_role', owner: 'core', value: { name: 'Lint', capabilities: { read: true, manage_options: true } } } );
+
+		expect( exitCode( 'axle-config-sync', 'lint' ) ).toBe( 1 );
+		expect( exitCode( 'axle-config-sync', 'lint', '--rules=role_caps' ) ).toBe( 1 );
+		expect( exitCode( 'axle-config-sync', 'lint', '--rules=secret' ) ).toBe( 1 );
+		expect( wp( 'axle-config-sync', 'lint', '--hook' ) ).toContain( 'axle-config-sync lint --dir=' );
+	} );
+
+	test( 'a bare wildcard in the rules file is ignored and reported on the Track tab', async ( { page } ) => {
+		writeFile( 'config-sync.json', { schema: 1, providers: {}, options: [ '*', 'e2e_wild_*' ], owners: {}, not_secret: [] } );
+
+		await page.goto( SCREEN + '&tab=track' );
+		await expect( page.locator( '.acs-page .notice-warning.inline', { hasText: 'too broad' } ) ).toBeVisible();
+	} );
+
+	test( 'recording groups the options a save changed into patterns, and tracks the ones picked', async ( { page } ) => {
+		wp( 'axle-config-sync', 'record', 'clear', '--user=admin' );
+		wpEval( 'delete_option( "acsrec_mode" ); delete_option( "acsrec_size" ); delete_option( "acsrec_last_run" );' );
+		await page.goto( SCREEN + '&tab=track' );
+		await page.getByRole( 'button', { name: 'Start recording' } ).click();
+		await expect( page.locator( '.acs-record' ) ).toContainText( 'Recording: 0 options changed so far' );
+
+		// The same person saves two options of one plugin, one counter and one core setting.
+		wp( '--user=admin', 'option', 'update', 'acsrec_mode', 'on' );
+		wp( '--user=admin', 'option', 'update', 'acsrec_size', '5' );
+		wp( '--user=admin', 'option', 'update', 'acsrec_last_run', '123' );
+		wp( '--user=admin', 'option', 'update', 'blogdescription', 'Recorded' );
+
+		await page.reload();
+		await expect( page.locator( '.acs-record' ) ).toContainText( 'Recording: 2 options changed so far' );
+		await page.getByRole( 'button', { name: 'Stop recording' } ).click();
+
+		const row = page.locator( '.acs-record-table tbody tr' );
+		await expect( row ).toHaveCount( 1 );
+		await expect( row ).toContainText( 'acsrec_*' );
+		await page.getByRole( 'button', { name: 'Track selected', exact: true } ).click();
+		await expect( page.locator( '.acs-page .notice' ).first() ).toContainText( 'Now tracking: acsrec_*' );
+
+		expect( readFile( 'config-sync.json' ).options ).toContain( 'acsrec_*' );
+		wpEval( 'delete_option( "acsrec_mode" ); delete_option( "acsrec_size" ); delete_option( "acsrec_last_run" ); update_option( "blogdescription", "Just another WordPress site" );' );
+	} );
+
+	test( 'the record command works from WP-CLI for one person', async () => {
+		wpEval( 'delete_option( "acscli_one" ); delete_option( "acscli_two" );' );
+		wp( 'axle-config-sync', 'record', 'start', '--user=admin' );
+		wp( '--user=admin', 'option', 'update', 'acscli_one', '1' );
+		wp( '--user=admin', 'option', 'update', 'acscli_two', '2' );
+
+		const rows = JSON.parse( wp( 'axle-config-sync', 'record', 'status', '--user=admin', '--format=json' ).split( '\n' ).filter( ( line ) => line.startsWith( '[' ) ).join( '' ) );
+		expect( rows.map( ( row ) => row.pattern ) ).toEqual( [ 'acscli_*' ] );
+
+		wp( 'axle-config-sync', 'record', 'track', '--user=admin' );
+		expect( readFile( 'config-sync.json' ).options ).toContain( 'acscli_*' );
+		wpEval( 'delete_option( "acscli_one" ); delete_option( "acscli_two" );' );
+	} );
+
 	test( 'an editor gets 403 on the screen, the REST route and the abilities', async ( { browser } ) => {
 		if ( ! succeeds( 'user', 'get', 'acs-editor' ) ) {
 			wp( 'user', 'create', 'acs-editor', 'acs-editor@example.com', '--role=editor', '--user_pass=editor-pass-123' );

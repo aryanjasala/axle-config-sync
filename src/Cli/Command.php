@@ -113,6 +113,10 @@ final class Command {
 			\WP_CLI\Utils\format_items( $format, $items, array( 'item', 'provider', 'state', 'danger', 'notes' ) );
 		}
 
+		foreach ( $this->engine->rules()->warnings() as $warning ) {
+			\WP_CLI::warning( $warning );
+		}
+
 		$counts = Engine::counts( $all );
 		if ( $counts['conflict'] > 0 ) {
 			\WP_CLI::halt( 2 );
@@ -614,6 +618,17 @@ final class Command {
 
 		foreach ( $result['changed'] as $id ) {
 			\WP_CLI::warning( $id . ': applied with changes (a sanitize callback changed the value).' );
+		}
+		if ( ! empty( $result['check'] ) ) {
+			if ( ! empty( $result['check']['undone'] ) ) {
+				\WP_CLI::error( \AryanX\Axle\ConfigSync\Verifier::message( $result['check'] ), false );
+				\WP_CLI::halt( 3 );
+			}
+			if ( 'ok' === $result['check']['status'] ) {
+				\WP_CLI::log( \AryanX\Axle\ConfigSync\Verifier::message( $result['check'] ) );
+			} else {
+				\WP_CLI::warning( \AryanX\Axle\ConfigSync\Verifier::message( $result['check'] ) );
+			}
 		}
 		\WP_CLI::success( sprintf( 'Applied %d item(s) as change set %d. Undo with: wp axle-config-sync undo %2$d', count( $result['applied'] ), (int) $result['changeset'] ) );
 	}

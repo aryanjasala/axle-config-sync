@@ -15,9 +15,11 @@ use AryanX\Axle\ConfigSync\Lock;
 use AryanX\Axle\ConfigSync\Messages;
 use AryanX\Axle\ConfigSync\Providers\Options;
 use AryanX\Axle\ConfigSync\PullRequest;
+use AryanX\Axle\ConfigSync\Recorder;
 use AryanX\Axle\ConfigSync\Rules;
 use AryanX\Axle\ConfigSync\Service;
 use AryanX\Axle\ConfigSync\Settings;
+use AryanX\Axle\ConfigSync\Verifier;
 
 use const AryanX\Axle\ConfigSync\PLUGIN_FILE;
 use const AryanX\Axle\ConfigSync\VERSION;
@@ -73,18 +75,27 @@ final class Page implements Service {
 	private ?Lock $lock;
 
 	/**
+	 * The recorder of settings changes.
+	 *
+	 * @var Recorder|null
+	 */
+	private ?Recorder $recorder;
+
+	/**
 	 * Sets up the screen.
 	 *
-	 * @param Engine    $engine The engine.
-	 * @param Drift     $drift  The drift watch.
-	 * @param WpCfm     $wpcfm  The WP-CFM importer.
-	 * @param Lock|null $lock   The lock.
+	 * @param Engine        $engine The engine.
+	 * @param Drift         $drift  The drift watch.
+	 * @param WpCfm         $wpcfm  The WP-CFM importer.
+	 * @param Lock|null     $lock     The lock.
+	 * @param Recorder|null $recorder The recorder.
 	 */
-	public function __construct( Engine $engine, Drift $drift, WpCfm $wpcfm, ?Lock $lock = null ) {
-		$this->engine = $engine;
-		$this->drift  = $drift;
-		$this->wpcfm  = $wpcfm;
-		$this->lock   = $lock;
+	public function __construct( Engine $engine, Drift $drift, WpCfm $wpcfm, ?Lock $lock = null, ?Recorder $recorder = null ) {
+		$this->engine   = $engine;
+		$this->drift    = $drift;
+		$this->wpcfm    = $wpcfm;
+		$this->lock     = $lock;
+		$this->recorder = $recorder;
 	}
 
 	/**
@@ -93,7 +104,7 @@ final class Page implements Service {
 	public function register(): void {
 		add_action( 'admin_menu', array( $this, 'add_page' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( PLUGIN_FILE ), array( $this, 'action_links' ) );
-		foreach ( array( 'apply', 'export', 'bulk', 'track', 'track_add', 'lock_settings', 'undo', 'drift_check', 'drift_keep', 'drift_bulk', 'drift_expect', 'drift_expect_link', 'drift_notify', 'drift_download', 'import', 'dismiss_steps', 'recheck' ) as $action ) {
+		foreach ( array( 'apply', 'export', 'bulk', 'track', 'track_add', 'lock_settings', 'undo', 'drift_check', 'drift_keep', 'drift_bulk', 'drift_expect', 'drift_expect_link', 'drift_notify', 'drift_download', 'import', 'dismiss_steps', 'recheck', 'record_start', 'record_stop', 'record_clear', 'record_track', 'check_settings' ) as $action ) {
 			add_action( 'admin_post_axle_config_sync_' . $action, array( $this, 'handle_' . $action ) );
 		}
 	}
@@ -247,7 +258,7 @@ final class Page implements Service {
 			wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'axle-config-sync' ), 403 );
 		}
 
-		$view = new View( $this->engine, $this->drift, $this->wpcfm, $this->lock );
+		$view = new View( $this->engine, $this->drift, $this->wpcfm, $this->lock, $this->recorder );
 		$view->render( self::tab(), $this->take_notice() );
 	}
 
@@ -294,7 +305,32 @@ final class Page implements Service {
 			$message .= ' ' . sprintf( __( 'Applied with changes (a sanitize callback changed the value): %s.', 'axle-config-sync' ), implode( ', ', $result['changed'] ) );
 		}
 
+		if ( ! empty( $result['check'] ) ) {
+			$message .= ' ' . Verifier::message( $result['check'] );
+			if ( ! empty( $result['check']['undone'] ) ) {
+				$this->done( 'warning', $message, 'history' );
+				return;
+			}
+		}
+
 		$this->done( 'success', $message, 'history', array( 'applied' => (int) $result['changeset'] ), array( 'undo' => (int) $result['changeset'] ) );
+	}
+
+	/**
+	 * Track: the pages checked after an apply.
+	 */
+	public function handle_check_settings(): void {
+		$this->guard( 'axle_config_sync_check_settings' );
+
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Checked in guard().
+		$enabled = ! empty( $_POST['check_enabled'] );
+		$undo    = ! empty( $_POST['check_auto_undo'] );
+		$lines   = isset( $_POST['check_urls'] ) ? sanitize_textarea_field( wp_unslash( $_POST['check_urls'] ) ) : '';
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+
+		Verifier::save( $enabled, $lines, $undo );
+
+		$this->done( 'success', __( 'Page check settings saved.', 'axle-config-sync' ), 'track' );
 	}
 
 	/**
@@ -476,6 +512,77 @@ final class Page implements Service {
 
 		/* translators: %s: option names. */
 		$this->done( 'success', sprintf( __( 'Now tracking: %s.', 'axle-config-sync' ), implode( ', ', $names ) ), 'track' );
+	}
+
+	/**
+	 * Track: start recording which options a settings screen changes.
+	 */
+	public function handle_record_start(): void {
+		$this->guard( 'axle_config_sync_record_start' );
+
+		if ( $this->recorder ) {
+			$this->recorder->start();
+		}
+
+		$this->done( 'success', __( 'Recording. Open the settings of the plugin in another tab, save them, then come back here and stop.', 'axle-config-sync' ), 'track' );
+	}
+
+	/**
+	 * Track: stop the recording and show what changed.
+	 */
+	public function handle_record_stop(): void {
+		$this->guard( 'axle_config_sync_record_stop' );
+
+		$names = $this->recorder ? $this->recorder->stop() : array();
+
+		$this->done(
+			$names ? 'success' : 'warning',
+			$names
+				/* translators: %d: number of options. */
+				? sprintf( _n( 'Recording stopped: %d option changed. Pick what to track below.', 'Recording stopped: %d options changed. Pick what to track below.', count( $names ), 'axle-config-sync' ), count( $names ) )
+				: __( 'Recording stopped. No option that could be tracked changed, so there is nothing to add.', 'axle-config-sync' ),
+			'track'
+		);
+	}
+
+	/**
+	 * Track: throw a recording away.
+	 */
+	public function handle_record_clear(): void {
+		$this->guard( 'axle_config_sync_record_clear' );
+
+		if ( $this->recorder ) {
+			$this->recorder->clear();
+		}
+
+		$this->done( 'success', __( 'The recording was discarded.', 'axle-config-sync' ), 'track' );
+	}
+
+	/**
+	 * Track: add the patterns picked from a recording.
+	 */
+	public function handle_record_track(): void {
+		$this->guard( 'axle_config_sync_record_track' );
+
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Checked in guard().
+		$picked = isset( $_POST['patterns'] ) ? array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['patterns'] ) ) : array();
+		$owners = isset( $_POST['owners'] ) ? array_map( 'sanitize_key', (array) wp_unslash( $_POST['owners'] ) ) : array();
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+
+		$patterns = array();
+		foreach ( $picked as $pattern ) {
+			$pattern              = Rules::clean_pattern( $pattern );
+			$patterns[ $pattern ] = (string) ( $owners[ $pattern ] ?? '' );
+		}
+
+		$added = $this->recorder && $patterns ? $this->recorder->track( $patterns ) : array();
+		if ( ! $added ) {
+			$this->done( 'error', __( 'Pick at least one pattern to track.', 'axle-config-sync' ), 'track' );
+			return;
+		}
+
+		/* translators: %s: patterns. */
+		$this->done( 'success', sprintf( __( 'Now tracking: %s.', 'axle-config-sync' ), implode( ', ', $added ) ), 'track' );
 	}
 
 	/**

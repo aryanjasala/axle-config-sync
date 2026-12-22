@@ -57,7 +57,7 @@ You set `comments off` in the files. Production has had them on since Tuesday, a
 
 A client turns comments back on in Settings > Discussion, and next week's deploy silently turns them off again. The lock stops that when the change is made, not a day later.
 
-* On production, a setting that has a file in your config folder says **Managed in git** on its own settings screen, in the Customizer and in the site title block. A save is refused with a notice.
+* On production, a setting that has a file in your config folder says **Managed in git** on its own settings screen, in the Customizer and in the site title block. A save is refused with a notice. Only saves from the core settings screens, the Customizer and the REST settings endpoint are refused; a plugin or theme that writes a managed option on its own is let through and shows up as drift. The `axle_config_sync_lock_context` filter changes that.
 * **Change it here anyway** is there for a real emergency. It needs the capability that owns the setting, lasts 30 minutes by default, only the person who chose it can save in that time, and it is logged (in Activity Log with Undo when that plugin is active). Until the next deploy puts the file value back, the setting is not reported as drift.
 * WP-CLI, deploys and Config Sync's own apply are never blocked, and neither is anything while a staging copy runs. If the tracking rules or the folder cannot be read, nothing is locked. Axle Read-Only Mode is respected: no override is given during a freeze.
 * Switch it off on the Track tab, or with `define( 'AXLE_CONFIG_SYNC_LOCK', false );`. Options only for now: theme mods, widgets and menus are not locked.
@@ -68,6 +68,28 @@ Someone changed a setting on production and your files live in git. Instead of w
 
 * Set `AXLE_CONFIG_SYNC_GITHUB_TOKEN` and `AXLE_CONFIG_SYNC_GITHUB_REPO` in wp-config.php. The token is never saved in the database. Without it nothing is offered.
 * Pick items on the Drift tab and choose "Open a pull request with the site values", or run `wp axle-config-sync drift-pr`.
+
+= Lint before you commit =
+
+`wp axle-config-sync lint` checks the config folder for a value that looks like a secret, a hard-coded home or machine address, and a role other than an administrator that can manage options, install plugins or promote users. It exits 1 when it finds one.
+
+* `wp axle-config-sync lint --hook` prints a git pre-commit hook. `php bin/lint.php <folder>` does the same in CI without WordPress.
+
+= Record what a settings screen changed =
+
+You changed the settings of a plugin on staging and cannot say which options that touched. Press **Start recording** on the Track tab, save the settings, press **Stop recording**.
+
+* The options that changed are listed, grouped into `prefix_*` patterns with the plugin that owns them. Tick the ones to track.
+* Transients, counters, timestamps and options already tracked are left out. Only option names are kept, never values, and a recording ends by itself after 30 minutes.
+* `wp axle-config-sync record start`, `status` and `track` do the same from the command line.
+
+= Check pages after an apply =
+
+A deploy applies settings and the checkout page is a white screen for ten minutes. On the Track tab, name the pages that must keep working. Config Sync loads them before and after every apply.
+
+* A page that worked and is broken now (a server error, a critical error screen, a missing page) undoes the change set by itself, and History says which page broke.
+* A page that was already broken is left out, and a slow page is only reported. The requests go to this site only.
+* It is off until you name pages, and "Undo the change set when a page breaks" can be switched off to only report. `wp axle-config-sync apply` and the REST route report the same result.
 
 = Moving from WP-CFM =
 
@@ -104,7 +126,7 @@ Every default, list, limit and message has a filter, and every step of an apply 
 
 = Privacy =
 
-Change sets record the user who applied or exported, and when. The drift watch also keeps the user ID and the time of the last change to each tracked setting, so it can say who changed it. Those records go away after the retention period once the setting no longer drifts. The plugin adds suggested text to Settings > Privacy and takes part in Tools > Export Personal Data and Erase Personal Data (erasing keeps the history without the user, and clears the user from drift records). Change sets are deleted after 30 days, or beyond 50. Settings files can hold the admin email address; the preview flags email addresses and suggests an environment file for them.
+Change sets record the user who applied or exported, and when, and keep each setting's value before and after so an apply can be undone. That includes a secret that was filled in from a constant or an environment variable, once it has been written to the site. The drift watch also keeps the user ID and the time of the last change to each tracked setting, so it can say who changed it. Those records go away after the retention period once the setting no longer drifts. The plugin adds suggested text to Settings > Privacy and takes part in Tools > Export Personal Data and Erase Personal Data (erasing keeps the history without the user, and clears the user from drift records). Change sets are deleted after 30 days, or beyond 50. Settings files can hold the admin email address; the preview flags email addresses and suggests an environment file for them.
 
 == Frequently Asked Questions ==
 

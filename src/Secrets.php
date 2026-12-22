@@ -41,7 +41,7 @@ final class Secrets {
 	 * @return string[] Regular expression fragments, matched as whole words.
 	 */
 	public static function key_patterns(): array {
-		$defaults = array( 'key', 'secret', 'token', 'password', 'passwd', 'api', 'license', 'licence', 'private', 'auth', 'credential', 'webhook' );
+		$defaults = array( 'key', 'secret', 'token', 'password', 'passwd', 'pass', 'pwd', 'passphrase', 'dsn', 'bearer', 'signing', 'cert', 'api', 'license', 'licence', 'private', 'auth', 'credential', 'webhook' );
 
 		/**
 		 * Filters the key path words that mark a value as a secret.
@@ -59,6 +59,48 @@ final class Secrets {
 	}
 
 	/**
+	 * Key path words that mark any non-flag value as a secret, whatever its
+	 * length: a short password or a passphrase with spaces is still one.
+	 *
+	 * @return string[] Regular expression fragments, matched as whole words.
+	 */
+	public static function strong_key_patterns(): array {
+		$defaults = array( 'secret', 'token', 'password', 'passwd', 'pass', 'pwd', 'passphrase', 'dsn', 'bearer', 'signing', 'credential', 'private' );
+
+		/**
+		 * Filters the key path words whose values are always masked, whatever
+		 * their length, unless the value is a plain flag such as `yes` or `valid`.
+		 *
+		 * @param string[] $patterns Words or regular expression fragments.
+		 */
+		$patterns = (array) apply_filters( 'axle_config_sync_strong_secret_key_patterns', $defaults );
+
+		$patterns = array_values( array_filter( array_map( 'strval', $patterns ) ) );
+
+		return $patterns ? $patterns : $defaults;
+	}
+
+	/**
+	 * Whether a value looks like a secret, by its key path and its shape alone.
+	 * No rules, no filters on the result, no WordPress database: the lint uses
+	 * it on a folder in a git checkout.
+	 *
+	 * @param string $id      Item ID.
+	 * @param string $pointer Where in the item's value.
+	 * @param mixed  $value   The leaf value.
+	 * @return bool
+	 */
+	public static function detect( string $id, string $pointer, $value ): bool {
+		if ( ! is_string( $value ) || '' === $value ) {
+			return false;
+		}
+
+		return ( self::key_matches( $id, $pointer ) && self::looks_like_key_value( $value ) )
+			|| ( self::key_matches( $id, $pointer, true ) && self::looks_like_any_secret( $value ) )
+			|| self::looks_random( $value );
+	}
+
+	/**
 	 * Whether a value is a secret.
 	 *
 	 * @param string $id      Item ID, such as options/acme_api_key.
@@ -67,10 +109,7 @@ final class Secrets {
 	 * @return bool
 	 */
 	public function is_secret( string $id, string $pointer, $value ): bool {
-		$secret = false;
-		if ( is_string( $value ) && '' !== $value && ! $this->rules->is_not_secret( $id, $pointer ) ) {
-			$secret = ( self::key_matches( $id, $pointer ) && self::looks_like_key_value( $value ) ) || self::looks_random( $value );
-		}
+		$secret = ! $this->rules->is_not_secret( $id, $pointer ) && self::detect( $id, $pointer, $value );
 
 		/**
 		 * Filters whether a value is treated as a secret, so it never goes into a file.
@@ -294,12 +333,13 @@ final class Secrets {
 	 *
 	 * @param string $id      Item ID.
 	 * @param string $pointer Pointer.
+	 * @param bool   $strong  Match only the always-mask words.
 	 * @return bool
 	 */
-	public static function key_matches( string $id, string $pointer ): bool {
+	public static function key_matches( string $id, string $pointer, bool $strong = false ): bool {
 		$path  = $id . $pointer;
 		$path  = strtolower( (string) preg_replace( '/([a-z0-9])([A-Z])/', '$1_$2', $path ) );
-		$words = implode( '|', array_map( 'strval', self::key_patterns() ) );
+		$words = implode( '|', array_map( 'strval', $strong ? self::strong_key_patterns() : self::key_patterns() ) );
 
 		return 1 === preg_match( '/(^|[^a-z0-9])(?:' . $words . ')s?($|[^a-z0-9])/', $path );
 	}
@@ -316,8 +356,22 @@ final class Secrets {
 	}
 
 	/**
+	 * Whether a string under an always-mask key is a value and not a flag:
+	 * any length, spaces allowed, but not `yes`, `valid`, `0` and the like.
+	 *
+	 * @param string $value Value.
+	 * @return bool
+	 */
+	public static function looks_like_any_secret( string $value ): bool {
+		$flags = array( '0', '1', 'yes', 'no', 'on', 'off', 'true', 'false', 'null', 'none', 'valid', 'invalid', 'active', 'inactive', 'expired', 'enabled', 'disabled', 'required', 'optional', 'auto', 'default', 'unset' );
+
+		return false === strpos( $value, '{{' ) && ! in_array( strtolower( trim( $value ) ), $flags, true );
+	}
+
+	/**
 	 * Whether a string looks like a random key wherever it is: 32 characters
-	 * or more, letters and digits, no spaces, not a URL, and high entropy.
+	 * or more, letters and digits (or mixed case letters with very high
+	 * entropy), no spaces, not a URL, and high entropy.
 	 *
 	 * @param string $value Value.
 	 * @return bool
@@ -328,8 +382,13 @@ final class Secrets {
 			return false;
 		}
 
-		if ( ! preg_match( '/[0-9]/', $value ) || ! preg_match( '/[a-zA-Z]/', $value ) ) {
+		if ( ! preg_match( '/[a-zA-Z]/', $value ) ) {
 			return false;
+		}
+
+		if ( ! preg_match( '/[0-9]/', $value ) ) {
+			// A long key with no digit: only when it mixes cases and is clearly random.
+			return preg_match( '/[a-z]/', $value ) && preg_match( '/[A-Z]/', $value ) && self::entropy( $value ) >= 4.2;
 		}
 
 		return self::entropy( $value ) >= 3.5;
