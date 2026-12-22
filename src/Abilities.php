@@ -13,8 +13,8 @@ defined( 'ABSPATH' ) || exit;
  * Registers Config Sync's abilities on WordPress 6.9 and later. On older
  * WordPress nothing here runs.
  *
- * The apply-config and undo-apply abilities are destructive, so Axle Read-Only Mode refuses
- * them during a freeze. No ability returns a secret's value: values come out
+ * Every ability is read-only: applying, undoing, exporting and importing stay on
+ * the screen, WP-CLI and REST. No ability returns a secret's value: values come out
  * as they are in the files, with `{"$secret":"NAME"}` in place of secrets.
  */
 final class Abilities implements Service {
@@ -94,7 +94,7 @@ final class Abilities implements Service {
 	}
 
 	/**
-	 * Registers the status, diff, export, apply, undo, drift, lock and WP-CFM import abilities.
+	 * Registers the read-only status, diff, change set, preview, drift, lock and WP-CFM preview abilities.
 	 */
 	public function register_abilities(): void {
 		$permission = static function (): bool {
@@ -289,39 +289,6 @@ final class Abilities implements Service {
 			)
 		);
 
-		$this->ability(
-			'export-config',
-			__( 'Export config to files', 'axle-config-sync' ),
-			__( 'Writes the live values of the chosen items (or every tracked item) to the config directory. Secrets are written by name only.', 'axle-config-sync' ),
-			array(
-				'type'                 => 'object',
-				'properties'           => array(
-					'items' => $ids,
-					'all'   => array(
-						'type'    => 'boolean',
-						'default' => false,
-					),
-				),
-				'additionalProperties' => false,
-				'default'              => array(),
-			),
-			array(
-				'type'       => 'object',
-				'properties' => array(
-					'written'   => array( 'type' => 'object' ),
-					'refused'   => array( 'type' => 'object' ),
-					'directory' => array( 'type' => 'string' ),
-				),
-			),
-			array( $this, 'export_config' ),
-			$permission,
-			array(
-				'readonly'    => false,
-				'destructive' => false,
-				'idempotent'  => true,
-			)
-		);
-
 		$apply_input = array(
 			'type'                 => 'object',
 			'properties'           => array(
@@ -364,74 +331,6 @@ final class Abilities implements Service {
 			array(
 				'readonly'   => true,
 				'idempotent' => true,
-			)
-		);
-
-		$this->ability(
-			'apply-config',
-			__( 'Apply config from files', 'axle-config-sync' ),
-			__( 'Writes the file values of the chosen items to the site and stores a change set for undo. Refuses dangerous changes unless allow_dangerous is true, and conflicts unless force is true.', 'axle-config-sync' ),
-			$apply_input,
-			array(
-				'type'       => 'object',
-				'properties' => array(
-					'changeset' => array( 'type' => 'integer' ),
-					'applied'   => array(
-						'type'  => 'array',
-						'items' => array( 'type' => 'string' ),
-					),
-					'changed'   => array(
-						'type'  => 'array',
-						'items' => array( 'type' => 'string' ),
-					),
-					'skipped'   => array( 'type' => 'object' ),
-				),
-			),
-			array( $this, 'apply_config' ),
-			$permission,
-			array(
-				'readonly'    => false,
-				'destructive' => true,
-				'idempotent'  => false,
-			)
-		);
-
-		$this->ability(
-			'undo-apply',
-			__( 'Undo an apply', 'axle-config-sync' ),
-			__( 'Restores the values a change set replaced. Refuses when an item changed after the apply, unless force is true.', 'axle-config-sync' ),
-			array(
-				'type'                 => 'object',
-				'properties'           => array(
-					'changeset' => array(
-						'type'    => 'integer',
-						'minimum' => 1,
-					),
-					'force'     => array(
-						'type'    => 'boolean',
-						'default' => false,
-					),
-				),
-				'required'             => array( 'changeset' ),
-				'additionalProperties' => false,
-			),
-			array(
-				'type'       => 'object',
-				'properties' => array(
-					'changeset' => array( 'type' => 'integer' ),
-					'undone'    => array( 'type' => 'integer' ),
-					'items'     => array(
-						'type'  => 'array',
-						'items' => array( 'type' => 'string' ),
-					),
-				),
-			),
-			array( $this, 'undo_apply' ),
-			$permission,
-			array(
-				'readonly'    => false,
-				'destructive' => true,
-				'idempotent'  => false,
 			)
 		);
 
@@ -527,37 +426,6 @@ final class Abilities implements Service {
 				'idempotent' => true,
 			)
 		);
-
-		$this->ability(
-			'import-wp-cfm',
-			__( 'Import WP-CFM bundles', 'axle-config-sync' ),
-			__( 'Writes Config Sync files from WP-CFM bundles. Nothing is applied to the site and the WP-CFM files are left alone. Existing Config Sync files for the same items are replaced.', 'axle-config-sync' ),
-			array(
-				'type'                 => 'object',
-				'properties'           => array( 'bundles' => $bundles ),
-				'additionalProperties' => false,
-				'default'              => array(),
-			),
-			array(
-				'type'       => 'object',
-				'properties' => array(
-					'written'   => array( 'type' => 'object' ),
-					'refused'   => array( 'type' => 'object' ),
-					'tracked'   => array(
-						'type'  => 'array',
-						'items' => array( 'type' => 'string' ),
-					),
-					'directory' => array( 'type' => 'string' ),
-				),
-			),
-			array( $this, 'import_wpcfm' ),
-			$permission,
-			array(
-				'readonly'    => false,
-				'destructive' => false,
-				'idempotent'  => true,
-			)
-		);
 	}
 
 	/**
@@ -587,26 +455,6 @@ final class Abilities implements Service {
 		$plan['errors'] = (object) $plan['errors'];
 
 		return $plan;
-	}
-
-	/**
-	 * Ability: import.
-	 *
-	 * @param array|null $input Input.
-	 * @return array|\WP_Error
-	 */
-	public function import_wpcfm( $input = null ) {
-		$result = $this->wpcfm->import( $this->bundle_names( (array) $input ) );
-		if ( is_wp_error( $result ) ) {
-			return $result;
-		}
-
-		return array(
-			'written'   => (object) $result['written'],
-			'refused'   => (object) $result['refused'],
-			'tracked'   => $result['tracked'],
-			'directory' => $result['directory'],
-		);
 	}
 
 	/**
@@ -673,26 +521,6 @@ final class Abilities implements Service {
 	}
 
 	/**
-	 * Ability: export.
-	 *
-	 * @param array|null $input Input.
-	 * @return array|\WP_Error
-	 */
-	public function export_config( $input = null ) {
-		$input = (array) $input;
-		$ids   = ! empty( $input['all'] ) || empty( $input['items'] ) ? null : array_map( 'strval', (array) $input['items'] );
-
-		$result = $this->engine->export( $ids );
-		if ( is_wp_error( $result ) ) {
-			return $result;
-		}
-		$result['written'] = (object) $result['written'];
-		$result['refused'] = (object) $result['refused'];
-
-		return $result;
-	}
-
-	/**
 	 * Ability: preview.
 	 *
 	 * @param array|null $input Input.
@@ -709,47 +537,6 @@ final class Abilities implements Service {
 				},
 				$rows
 			)
-		);
-	}
-
-	/**
-	 * Ability: apply.
-	 *
-	 * @param array|null $input Input.
-	 * @return array|\WP_Error
-	 */
-	public function apply_config( $input = null ) {
-		$input  = (array) $input;
-		$result = $this->engine->apply( $this->ids( $input ), array_merge( $this->args( $input ), array( 'via' => 'ability' ) ) );
-		if ( is_wp_error( $result ) ) {
-			return $result;
-		}
-
-		return array(
-			'changeset' => (int) $result['changeset'],
-			'applied'   => array_values( $result['applied'] ),
-			'changed'   => array_values( $result['changed'] ),
-			'skipped'   => (object) $result['skipped'],
-		);
-	}
-
-	/**
-	 * Ability: undo.
-	 *
-	 * @param array|null $input Input.
-	 * @return array|\WP_Error
-	 */
-	public function undo_apply( $input = null ) {
-		$input  = (array) $input;
-		$result = $this->engine->undo( (int) ( $input['changeset'] ?? 0 ), ! empty( $input['force'] ), 'ability' );
-		if ( is_wp_error( $result ) ) {
-			return $result;
-		}
-
-		return array(
-			'changeset' => (int) $result['changeset'],
-			'undone'    => (int) $result['undone'],
-			'items'     => array_values( $result['items'] ),
 		);
 	}
 
