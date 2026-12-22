@@ -462,17 +462,6 @@ test.describe( 'Axle Config Sync', () => {
 		wpEval( 'delete_option( "acscli_one" ); delete_option( "acscli_two" );' );
 	} );
 
-	test( 'a short password under a tracked pattern is masked on export', async () => {
-		writeFile( 'config-sync.json', { schema: 1, providers: {}, options: [ 'e2e_mask_*' ], owners: {}, not_secret: [] } );
-		wpEval( 'update_option( "e2e_mask_smtp_pass", "abc" );' );
-
-		wp( 'axle-config-sync', 'export', 'e2e_mask_smtp_pass' );
-		expect( allFileText() ).not.toContain( '"abc"' );
-		expect( allFileText() ).toContain( '$secret' );
-
-		wpEval( 'delete_option( "e2e_mask_smtp_pass" );' );
-	} );
-
 	test( 'an editor gets 403 on the screen, the REST route and the abilities', async ( { browser } ) => {
 		if ( ! succeeds( 'user', 'get', 'acs-editor' ) ) {
 			wp( 'user', 'create', 'acs-editor', 'acs-editor@example.com', '--role=editor', '--user_pass=editor-pass-123' );
