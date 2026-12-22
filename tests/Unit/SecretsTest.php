@@ -50,6 +50,24 @@ final class SecretsTest extends SyncTestCase {
 		$this->assertFalse( $secrets->is_secret( 'options/moderation_keys', '', 'spamword-longer' ), 'Core comment word lists are not secrets.' );
 	}
 
+	public function test_more_secret_key_words_and_short_passwords_are_masked(): void {
+		$secrets = $this->secrets();
+
+		foreach ( array( 'smtp_pass', 'db_pwd', 'sentry_dsn', 'oauth_bearer', 'signing_secret', 'tls_cert' ) as $name ) {
+			$this->assertTrue( Secrets::key_matches( 'options/' . $name, '' ), $name );
+		}
+		$this->assertTrue( $secrets->is_secret( 'options/mailer', '/smtp_pass', 'abc' ), 'A short password under a strong key is masked.' );
+		$this->assertTrue( $secrets->is_secret( 'options/mailer', '/password', 'correct horse battery staple' ), 'A passphrase with spaces is masked.' );
+		$this->assertFalse( $secrets->is_secret( 'options/acme', '/token_status', 'valid' ), 'A plain flag is not a secret.' );
+		$this->assertFalse( $secrets->is_secret( 'options/acme', '/use_password', 'yes' ) );
+		$this->assertFalse( $secrets->is_secret( 'options/acme', '/api_url', 'abc' ), 'Weak key words still need length.' );
+	}
+
+	public function test_a_long_key_with_no_digit_is_caught_when_clearly_random(): void {
+		$this->assertTrue( Secrets::looks_random( 'xGqLmPvRsTwKzNbYcHjDfQaEuIoWeRtYhBnMkLpO' ) );
+		$this->assertFalse( Secrets::looks_random( 'twentytwentyfivechildthemeforthesite' ) );
+	}
+
 	public function test_random_looking_values_are_secrets_anywhere(): void {
 		$secrets = $this->secrets();
 
