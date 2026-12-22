@@ -102,14 +102,12 @@
 
 	async function chunked( form, items ) {
 		const size = Math.max( 1, parseInt( form.getAttribute( 'data-batch' ), 10 ) || data.batchSize );
-		const progress = form.querySelector( '.acs-progress' );
 		const body = {
 			allow_dangerous: !! form.querySelector( '[name="confirm_dangerous"]:checked' ),
 			force: !! form.querySelector( '[name="force"]:checked' ),
 			inactive_theme: !! form.querySelector( '[name="inactive_theme"]' ),
 			changeset: 0,
 		};
-		let done = 0;
 		busy( form, true );
 		for ( let start = 0; start < items.length; start += size ) {
 			const response = await window.wp.apiFetch( {
@@ -118,7 +116,13 @@
 				data: { ...body, items: items.slice( start, start + size ) },
 			} );
 			body.changeset = response.changeset || body.changeset;
-			done = Math.min( items.length, start + size );
+			if ( response.check && response.check.undone ) {
+				// A page broke and the change set was undone: stop, and show History.
+				window.location.href = data.history + '&checked=1';
+				return;
+			}
+			const done = Math.min( items.length, start + size );
+			const progress = form.querySelector( '.acs-progress' );
 			if ( progress ) {
 				progress.textContent = format( data.i18n.progress, done, items.length );
 			}

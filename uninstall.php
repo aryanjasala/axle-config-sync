@@ -22,6 +22,11 @@ function axle_config_sync_uninstall_site(): void {
 	delete_option( 'axle_config_sync_settings' );
 	delete_option( 'axle_config_sync_state' );
 	delete_option( 'axle_config_sync_db_version' );
+	delete_option( 'axle_config_sync_check' );
+	delete_option( 'axle_config_sync_check_last' );
+	delete_option( 'axle_config_sync_lock_overrides' );
+	delete_option( 'axle_config_sync_lock_released' );
+	delete_option( 'axle_config_sync_lock_settings' );
 	delete_transient( 'axle_config_sync_reachable' );
 
 	// Per-user notices that may still be waiting.
