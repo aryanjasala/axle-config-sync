@@ -185,6 +185,16 @@ When nothing sets it, the live value is kept and the screen says so. Mark false 
 
 Export refuses to write a file that still has a plain secret (for example one an `axle_config_sync_export_value` filter put back). `wp axle-config-sync secrets check` scans the folder for CI. No ability, REST route or CLI output shows a secret's value.
 
+## Lint the config folder
+
+`wp axle-config-sync lint` reads the files in the config folder (or `--dir=<folder>`, such as a git checkout) and fails with exit code 1 when one of them holds:
+
+- `secret`: a value that looks like a secret (the same detection as the export, applied to the file as it will be committed).
+- `home_url`: a hard-coded address of this site or of one machine (`localhost`, `127.0.0.1`, a `.local` or `.test` host), where a `{{home_url}}` placeholder belongs.
+- `role_caps`: a role other than `administrator` holding a capability that hands over the site, such as `manage_options`, `install_plugins` or `promote_users`.
+
+`--rules=secret,home_url` picks the checks, `--format=json` is for scripts. `wp axle-config-sync lint --hook` prints a git pre-commit hook that runs the lint. Without WordPress, for CI: `php bin/lint.php <folder>` with the same options and the same exit codes (2 on a usage error).
+
 ## Drift as a pull request
 
 On a site where git owns the files, "Keep site value" should not write a file on the server. With a GitHub token set, the Drift tab offers **Open a pull request with the site values** (bulk action) and `wp axle-config-sync drift-pr [<item>...]` does the same. Config Sync makes a branch from the base branch, commits the changed files (secrets masked, the same text as an export) and opens a pull request that lists each item and who changed it. Nothing is written on the server. Merge the pull request, then deploy.
@@ -199,16 +209,6 @@ Set these in `wp-config.php` or the environment. The token is never read from th
 | `AXLE_CONFIG_SYNC_GITHUB_PATH` | Folder of the config files in the repository, default `axle-config` |
 
 A file the repository already holds with the same contents is left out. The only server called is the GitHub API (`api.github.com`, or the address from `axle_config_sync_github_api_url` for GitHub Enterprise).
-
-## Lint the config folder
-
-`wp axle-config-sync lint` reads the files in the config folder (or `--dir=<folder>`, such as a git checkout) and fails with exit code 1 when one of them holds:
-
-- `secret`: a value that looks like a secret (the same detection as the export, applied to the file as it will be committed).
-- `home_url`: a hard-coded address of this site or of one machine (`localhost`, `127.0.0.1`, a `.local` or `.test` host), where a `{{home_url}}` placeholder belongs.
-- `role_caps`: a role other than `administrator` holding a capability that hands over the site, such as `manage_options`, `install_plugins` or `promote_users`.
-
-`--rules=secret,home_url` picks the checks, `--format=json` is for scripts. `wp axle-config-sync lint --hook` prints a git pre-commit hook that runs the lint. Without WordPress, for CI: `php bin/lint.php <folder>` with the same options and the same exit codes (2 on a usage error).
 
 ## Environments
 
@@ -228,7 +228,7 @@ Keys are item IDs, then JSON pointers (`""` for the whole value). Export keeps t
 
 ## Dangerous changes
 
-These need "I have read this" on the screen, `--allow-dangerous` on the CLI, or `allow_dangerous: true` for the ability:
+These need "I have read this" on the screen, `--allow-dangerous` on the CLI, or `allow_dangerous: true` for the REST route:
 
 - `users_can_register`, `default_role`, `admin_email`, `permalink_structure`
 - `blog_public` going from 1 to 0 on production
@@ -242,7 +242,7 @@ Each apply stores a change set (table `{prefix}axle_config_sync_changesets`) wit
 
 The screen applies up to 200 items in one request (`axle_config_sync_apply_batch_size`); above that it sends chunks to the REST route, continuing one change set.
 
-With Axle Read-Only Mode freezing the site, apply and undo are refused on the screen, the CLI, the REST route and the abilities (which are annotated destructive).
+With Axle Read-Only Mode freezing the site, apply and undo are refused on the screen, the CLI, and the REST route.
 
 ## Record what a settings screen changed
 
@@ -272,7 +272,7 @@ On production, a setting that is tracked and has a file in the config directory 
 - The setting is added to the expected drift until a deploy: it is not reported as drift, and an apply or a write to files of it ends that.
 - It is never given while Axle Read-Only Mode has frozen the site (Read-Only Mode refuses the save itself, too).
 
-The lock never blocks WP-CLI, WP-Cron, installs, this plugin's own apply and undo (screen, REST, CLI, abilities), or a deploy that defines `AXLE_CONFIG_SYNC_DEPLOYING` as true, and it only looks at requests from a signed-in person. It fails open: when the tracking rules or the config directory cannot be read, nothing is locked. Only environments listed by `axle_config_sync_lock_environments` (default `production`, as `AxleUi::environment_type()` answers it) are locked. Switch it off on the Track tab, with `define( 'AXLE_CONFIG_SYNC_LOCK', false );` or the `axle_config_sync_lock_enabled` filter.
+The lock never blocks WP-CLI, WP-Cron, installs, this plugin's own apply and undo (screen, REST, CLI), or a deploy that defines `AXLE_CONFIG_SYNC_DEPLOYING` as true, and it only looks at requests from a signed-in person. It fails open: when the tracking rules or the config directory cannot be read, nothing is locked. Only environments listed by `axle_config_sync_lock_environments` (default `production`, as `AxleUi::environment_type()` answers it) are locked. Switch it off on the Track tab, with `define( 'AXLE_CONFIG_SYNC_LOCK', false );` or the `axle_config_sync_lock_enabled` filter.
 
 Options only: theme mods, widgets, menus, navigation and roles are not locked, and network options are not covered.
 
@@ -295,14 +295,13 @@ Options only: theme mods, widgets, menus, navigation and roles are not locked, a
 | `axle_config_sync_pull_request_body` | `string $body, string[] $items` | item IDs, files and who changed them, no values |
 | `axle_config_sync_lint_capabilities` | `string[] $caps` | the capabilities flagged on a role that is not trusted |
 | `axle_config_sync_lint_trusted_roles` | `string[] $roles` | `administrator` |
-| `axle_config_sync_refuse_when_served` | `bool $refuse` | true: an export is refused while the web server hands out the config directory |
-| `axle_config_sync_allow_wildcard` | `bool $allowed` | false, or true when `AXLE_CONFIG_SYNC_ALLOW_WILDCARD` is true: a bare `*` or a pattern with fewer than 3 fixed characters is ignored otherwise |
 | `axle_config_sync_lock_context` | `bool $is_save, string $option` | true on the core settings screens, a REST settings save and a Customizer save |
 | `axle_config_sync_pattern_limit` | `int $limit` | 5000 (500 to 50000): options one `prefix_*` pattern may track |
 | `axle_config_sync_record_minutes` | `int $minutes` | 30 (1 to 240): how long a recording runs |
 | `axle_config_sync_record_limit` | `int $limit` | 300 (10 to 2000): different options one recording keeps |
 | `axle_config_sync_record_ignore` | `bool $ignore, string $option` | true for transients, counters, timestamps and never-sync options |
 | `axle_config_sync_record_patterns` | `array $patterns, string[] $names` | the suggested patterns |
+| `axle_config_sync_record_tracked` | `string[] $patterns, int $user_id` |
 | `axle_config_sync_check_enabled` | `bool $enabled` | off until pages are named on the Track tab |
 | `axle_config_sync_check_auto_undo` | `bool $auto_undo` | true: a failed check undoes the change set |
 | `axle_config_sync_check_urls` | `string[] $urls` | the saved pages, as paths on this site |
@@ -310,6 +309,8 @@ Options only: theme mods, widgets, menus, navigation and roles are not locked, a
 | `axle_config_sync_check_budget` | `int $seconds` | 30 (5 to 120): all pages in one round |
 | `axle_config_sync_check_request_args` | `array $args, string $path` | arguments of the loopback request |
 | `axle_config_sync_check_result` | `array $check, array $baseline, int $changeset` | the result; add a failure of your own |
+| `axle_config_sync_allow_wildcard` | `bool $allowed` | false, or true when `AXLE_CONFIG_SYNC_ALLOW_WILDCARD` is true: a bare `*` or a pattern with fewer than 3 fixed characters is ignored otherwise |
+| `axle_config_sync_refuse_when_served` | `bool $refuse` | true: an export is refused while the web server hands out the config directory |
 | `axle_config_sync_directory` | `string $path` | `wp-content/axle-config` or `AXLE_CONFIG_SYNC_DIR` |
 | `axle_config_sync_site_directory` | `string $folder, int $blog_id` | `sites/<blog_id>` |
 | `axle_config_sync_probe_url` | `string $url` | URL of the probe file |
@@ -365,12 +366,11 @@ add_filter( 'axle_config_sync_capability', fn () => 'manage_network_options' );
 | --- | --- |
 | `axle_config_sync_exported` | `array $items, string $directory` |
 | `axle_config_sync_lock_refused` | `string $option, int $user_id` |
+| `axle_config_sync_lock_passed` | `string $option, int $user_id` |
 | `axle_config_sync_record_started` | `int $user_id` |
 | `axle_config_sync_record_stopped` | `string[] $options, int $user_id` |
-| `axle_config_sync_record_tracked` | `string[] $patterns, int $user_id` |
 | `axle_config_sync_checked` | `array $check, int $changeset` |
 | `axle_config_sync_auto_undone` | `int $undo_id, int $changeset, string[] $pages` |
-| `axle_config_sync_lock_passed` | `string $option, int $user_id` |
 | `axle_config_sync_lock_override_granted` | `string $option, int $until, int $user_id` |
 | `axle_config_sync_apply_started` | `int $changeset_id, string[] $items` |
 | `axle_config_sync_item_applied` | `string $id, mixed $before, mixed $after` |
@@ -431,16 +431,12 @@ A provider implements `AryanX\Axle\ConfigSync\Providers\Provider`: `items()`, `e
 | `axle-config-sync/get-status` | readonly | `provider`, `state` |
 | `axle-config-sync/get-item-diff` | readonly | `item` |
 | `axle-config-sync/list-changesets` | readonly | `limit` |
-| `axle-config-sync/export-config` | idempotent | `items`, `all` |
 | `axle-config-sync/preview-apply` | readonly | `items`, `all`, `allow_dangerous`, `force`, `inactive_theme` |
-| `axle-config-sync/apply-config` | destructive | same as preview |
-| `axle-config-sync/undo-apply` | destructive | `changeset`, `force` |
 | `axle-config-sync/get-drift` | readonly | none |
 | `axle-config-sync/get-lock-status` | readonly | none |
 | `axle-config-sync/preview-wp-cfm-import` | readonly | `bundles` |
-| `axle-config-sync/import-wp-cfm` | idempotent | `bundles` |
 
-Permission: the `axle_config_sync_capability` capability. No ability can choose "Change it here anyway": that is a person's decision on a settings screen.
+Every ability is read-only. Exporting, applying, undoing and importing stay on the screen, WP-CLI and REST. Permission: the `axle_config_sync_capability` capability. No ability can choose "Change it here anyway": that is a person's decision on a settings screen.
 
 ## REST
 
@@ -455,9 +451,9 @@ Permission: the `axle_config_sync_capability` capability. No ability can choose 
 | `wp axle-config-sync export [<item>...] [--all] [--dir=]` | Write files |
 | `wp axle-config-sync apply [<item>...] [--all] [--dry-run] [--allow-dangerous] [--force] [--inactive-theme] [--yes]` | Apply with a change set |
 | `wp axle-config-sync undo <changeset> [--force]` | Undo |
+| `wp axle-config-sync record start\|stop\|status\|track\|clear [--user=] [--format=]` | Record the options a settings screen changes, then track the patterns found. `track [<pattern>...]` adds the suggestions or the patterns you name |
 | `wp axle-config-sync changesets [--format=]` | Past applies |
 | `wp axle-config-sync track <option-or-pattern> [--owner=]` / `untrack` | Tracking rules |
-| `wp axle-config-sync record start\|stop\|status\|track\|clear [--user=] [--format=]` | Record the options a settings screen changes, then track the patterns found. `track [<pattern>...]` adds the suggestions or the patterns you name |
 | `wp axle-config-sync secrets check [--dir=]` | Exit 1 when a file holds a secret |
 | `wp axle-config-sync secrets mark <item[#/pointer]>` | Mark a value as not a secret ("Not secrets" on the Track tab) |
 | `wp axle-config-sync lint [--dir=] [--rules=] [--format=] [--hook]` | Exit 1 when a file holds a secret, a hard-coded address or a risky role. `--hook` prints a pre-commit hook |
