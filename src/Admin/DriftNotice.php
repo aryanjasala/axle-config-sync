@@ -111,10 +111,10 @@ final class DriftNotice implements Service {
 	 * Hides the notice for this user.
 	 */
 	public function dismiss(): void {
+		check_admin_referer( 'axle_config_sync_drift_dismiss' );
 		if ( ! current_user_can( Settings::capability() ) ) {
 			wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'axle-config-sync' ), 403 );
 		}
-		check_admin_referer( 'axle_config_sync_drift_dismiss' );
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Checked above.
 		$fingerprint = isset( $_GET['fp'] ) ? sanitize_key( wp_unslash( $_GET['fp'] ) ) : '';
