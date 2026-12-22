@@ -57,7 +57,7 @@ You set `comments off` in the files. Production has had them on since Tuesday, a
 
 A client turns comments back on in Settings > Discussion, and next week's deploy silently turns them off again. The lock stops that when the change is made, not a day later.
 
-* On production, a setting that has a file in your config folder says **Managed in git** on its own settings screen, in the Customizer and in the site title block. A save is refused with a notice.
+* On production, a setting that has a file in your config folder says **Managed in git** on its own settings screen, in the Customizer and in the site title block. A save is refused with a notice. Only saves from the core settings screens, the Customizer and the REST settings endpoint are refused; a plugin or theme that writes a managed option on its own is let through and shows up as drift. The `axle_config_sync_lock_context` filter changes that.
 * **Change it here anyway** is there for a real emergency. It needs the capability that owns the setting, lasts 30 minutes by default, only the person who chose it can save in that time, and it is logged (in Activity Log with Undo when that plugin is active). Until the next deploy puts the file value back, the setting is not reported as drift.
 * WP-CLI, deploys and Config Sync's own apply are never blocked, and neither is anything while a staging copy runs. If the tracking rules or the folder cannot be read, nothing is locked. Axle Read-Only Mode is respected: no override is given during a freeze.
 * Switch it off on the Track tab, or with `define( 'AXLE_CONFIG_SYNC_LOCK', false );`. Options only for now: theme mods, widgets and menus are not locked.
