@@ -173,7 +173,7 @@ add_filter( 'axle_config_sync_url_placeholders', function ( array $map ) {
 
 ## Secrets
 
-A string is a secret when its item and key path has one of the words `key`, `secret`, `token`, `password`, `passwd`, `api`, `license`, `licence`, `private`, `auth`, `credential`, `webhook` (as whole words, 8 characters or more, no spaces), or when it looks random (32 characters or more, letters and digits, high entropy). It is written as `{"$secret":"ACME_API_KEY"}`.
+A string is a secret when its item and key path has one of the words `key`, `secret`, `token`, `password`, `passwd`, `pass`, `pwd`, `passphrase`, `dsn`, `bearer`, `signing`, `cert`, `api`, `license`, `licence`, `private`, `auth`, `credential`, `webhook` (as whole words). Under `key`, `api`, `license`, `auth`, `webhook` and `cert` the value needs 8 characters or more and no spaces. Under `secret`, `token`, `password`, `passwd`, `pass`, `pwd`, `passphrase`, `dsn`, `bearer`, `signing`, `credential` and `private` any value counts, whatever its length or spaces, unless it is a plain flag such as `yes`, `valid` or `0`. A string also counts when it looks random (32 characters or more, no spaces, high entropy: letters and digits, or mixed case letters). It is written as `{"$secret":"ACME_API_KEY"}`.
 
 Apply resolves `NAME` from, in order:
 
@@ -255,6 +255,7 @@ Options only: theme mods, widgets, menus, navigation and roles are not locked, a
 | `axle_config_sync_ignored_options` | `string[] $patterns` | transients, caches, counters, timestamps |
 | `axle_config_sync_never_sync` | `string[] $patterns` | URLs, versions, cron, salts, keys; salts stay blocked |
 | `axle_config_sync_secret_key_patterns` | `string[] $words` | key, secret, token, ... |
+| `axle_config_sync_strong_secret_key_patterns` | `string[] $words` | secret, token, password, pass, pwd, dsn, ...: any non-flag value under these is masked |
 | `axle_config_sync_is_secret` | `bool $secret, string $id, string $pointer, mixed $value` | |
 | `axle_config_sync_secret` | `string\|null $value, string $name` | constant, then environment |
 | `axle_config_sync_reference_fields` | `array $fields` | item => path => type |
