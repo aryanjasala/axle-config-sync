@@ -221,7 +221,7 @@ With Axle Read-Only Mode freezing the site, apply and undo are refused on the sc
 
 ## Managed in git, locked on production
 
-On production, a setting that is tracked and has a file in the config directory is managed in git. A save through a core settings screen, the Customizer or `/wp/v2/settings` is refused (through `pre_update_option` and a REST check), and the screen says so:
+On production, a setting that is tracked and has a file in the config directory is managed in git. A save through a core settings screen (`options.php`, Permalinks, Privacy), the Customizer or `/wp/v2/settings` is refused (through `pre_update_option` and a REST check), and the screen says so. A plugin or theme that writes a managed option on its own (a setup wizard, a "set as homepage" action, a theme switch) is not refused: the write goes through, fires `axle_config_sync_lock_passed`, and shows up as drift. The `axle_config_sync_lock_context` filter widens or narrows that:
 
 - On Settings > General, Writing, Reading, Discussion, Media, Permalinks and Privacy each managed field gets a "Managed in git" badge, and one notice lists them, each with **Change it here anyway**. In the Customizer a managed control gets a warning. A refused save shows "Not saved" with the same button on the next screen. The block editor shows the refusal as a notice with the button (the shared "ask at the wall" data in `axle_wall`).
 - **Change it here anyway** needs the capability that owns the setting (`manage_options` for the core screens, filtered per option by `axle_config_sync_lock_option_capability`). It lasts 30 minutes by default (5 to 1440, set on the Track tab or with `axle_config_sync_lock_override_minutes`). Only the person who chose it can save during that time. It is written to Activity Log with Undo when that plugin is active, and it fires `axle_config_sync_lock_override_granted`.
@@ -245,6 +245,7 @@ Options only: theme mods, widgets, menus, navigation and roles are not locked, a
 | `axle_config_sync_lock_option_capability` | `string $capability, string $option` | `manage_options` |
 | `axle_config_sync_lock_override_minutes` | `int $minutes` | 30 (5 to 1440) |
 | `axle_config_sync_allow_wildcard` | `bool $allowed` | false, or true when `AXLE_CONFIG_SYNC_ALLOW_WILDCARD` is true: a bare `*` or a pattern with fewer than 3 fixed characters is ignored otherwise |
+| `axle_config_sync_lock_context` | `bool $is_save, string $option` | true on the core settings screens, a REST settings save and a Customizer save |
 | `axle_config_sync_pattern_limit` | `int $limit` | 5000 (500 to 50000): options one `prefix_*` pattern may track |
 | `axle_config_sync_directory` | `string $path` | `wp-content/axle-config` or `AXLE_CONFIG_SYNC_DIR` |
 | `axle_config_sync_site_directory` | `string $folder, int $blog_id` | `sites/<blog_id>` |
@@ -300,6 +301,7 @@ add_filter( 'axle_config_sync_capability', fn () => 'manage_network_options' );
 | --- | --- |
 | `axle_config_sync_exported` | `array $items, string $directory` |
 | `axle_config_sync_lock_refused` | `string $option, int $user_id` |
+| `axle_config_sync_lock_passed` | `string $option, int $user_id` |
 | `axle_config_sync_lock_override_granted` | `string $option, int $until, int $user_id` |
 | `axle_config_sync_apply_started` | `int $changeset_id, string[] $items` |
 | `axle_config_sync_item_applied` | `string $id, mixed $before, mixed $after` |
