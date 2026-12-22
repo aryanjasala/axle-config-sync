@@ -351,7 +351,7 @@ test.describe( 'Axle Config Sync', () => {
 		expect( option( 'blogname' ) ).toBe( 'E2E' );
 	} );
 
-	test( 'abilities report status, apply and undo without showing secrets', async () => {
+	test( 'abilities report status and diffs without showing secrets', async () => {
 		test.skip( ! hasAbilities(), 'The Abilities API needs WordPress 6.9.' );
 		wp( 'option', 'update', 'acme_api_key', 'x7Gq9LmP2vR8sT4wK1zN6bY3cH5jD0fQ' );
 		wp( 'axle-config-sync', 'track', 'acme_api_key' );
@@ -368,19 +368,11 @@ test.describe( 'Axle Config Sync', () => {
 			expect( diff.body.site_value ).toEqual( { $secret: 'ACME_API_KEY' } );
 			expect( JSON.stringify( diff.body ) ).not.toContain( 'x7Gq9' );
 
-			const applied = await client.call( 'POST', '/wp-abilities/v1/abilities/axle-config-sync/apply-config/run', { input: { items: [ 'options/blogname' ] } } );
-			expect( applied.status ).toBe( 200 );
-			expect( option( 'blogname' ) ).toBe( 'E2E' );
-			expect( wp( 'db', 'query', `SELECT via FROM wp_axle_config_sync_changesets WHERE id = ${ applied.body.changeset }`, '--skip-column-names' ) ).toBe( 'ability' );
-
-			const undone = await client.call( 'POST', '/wp-abilities/v1/abilities/axle-config-sync/undo-apply/run', { input: { changeset: applied.body.changeset } } );
-			expect( undone.status ).toBe( 200 );
+			for ( const name of [ 'export-config', 'apply-config', 'undo-apply', 'import-wp-cfm' ] ) {
+				const gone = await client.call( 'POST', `/wp-abilities/v1/abilities/axle-config-sync/${ name }/run`, { input: {} } );
+				expect( gone.status ).toBe( 404 );
+			}
 			expect( option( 'blogname' ) ).toBe( 'Changed by hand' );
-
-			setFileValue( 'options/default_role', 'administrator' );
-			const dangerous = await client.call( 'POST', '/wp-abilities/v1/abilities/axle-config-sync/apply-config/run', { input: { items: [ 'options/default_role' ] } } );
-			expect( dangerous.body.code ).toBe( 'axle_config_sync_dangerous' );
-			expect( option( 'default_role' ) ).toBe( 'subscriber' );
 		} finally {
 			await client.dispose();
 		}
@@ -526,7 +518,7 @@ test.describe( 'Axle Config Sync', () => {
 			}
 		} );
 
-		test( 'a freeze refuses apply on the screen, the CLI and the ability', async ( { page } ) => {
+		test( 'a freeze refuses apply on the screen, the CLI and the REST route', async ( { page } ) => {
 			test.skip( ! installed, 'Axle Read-Only Mode could not be downloaded.' );
 			wp( 'axle-config-sync', 'export', 'blogname' );
 			setFileValue( 'options/blogname', 'From git' );
@@ -549,16 +541,6 @@ test.describe( 'Axle Config Sync', () => {
 					expect( response.status ).toBe( 423 );
 				} finally {
 					await rest.dispose();
-				}
-
-				if ( hasAbilities() ) {
-					const client = await appPasswordClient( 'admin', 'acs-frozen' );
-					try {
-						const ability = await client.call( 'POST', '/wp-abilities/v1/abilities/axle-config-sync/apply-config/run', { input: { items: [ 'options/blogname' ] } } );
-						expect( ability.status ).toBe( 423 );
-					} finally {
-						await client.dispose();
-					}
 				}
 			} finally {
 				wp( 'axle-read-only-mode', 'off' );
