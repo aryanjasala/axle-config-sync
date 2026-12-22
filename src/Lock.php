@@ -8,6 +8,7 @@
 namespace AryanX\Axle\ConfigSync;
 
 use AryanX\Axle\ConfigSync\Admin\AxleUi;
+use AryanX\Axle\ConfigSync\Admin\Html;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -817,7 +818,7 @@ final class Lock implements Service {
 		foreach ( $refused as $name ) {
 			echo '<li><code>' . esc_html( (string) $name ) . '</code> ';
 			if ( current_user_can( $this->capability_for( (string) $name ) ) && ! $this->frozen() ) {
-				echo $this->override_form( (string) $name ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in override_form().
+				echo wp_kses( $this->override_form( (string) $name ), Html::allowed() );
 			}
 			echo '</li>';
 		}
