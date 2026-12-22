@@ -59,6 +59,25 @@ final class RulesTest extends SyncTestCase {
 		$this->assertFalse( $rules->provider_on( 'roles' ) );
 	}
 
+	public function test_a_bare_wildcard_or_short_prefix_is_ignored_and_warned_about(): void {
+		$this->put( 'config-sync.json', array( 'options' => array( '*', 'a*', 'acme_settings', 'wc_*' ) ) );
+		$rules = $this->rules();
+
+		$this->assertSame( array( '*', 'a*' ), $rules->broad_patterns() );
+		$this->assertSame( array( 'acme_settings', 'wc_*' ), $rules->tracked() );
+		$this->assertFalse( $rules->is_tracked( 'blog_charset' ) );
+		$this->assertTrue( $rules->is_tracked( 'wc_currency' ) );
+	}
+
+	public function test_the_wildcard_constant_or_filter_allows_broad_patterns(): void {
+		$this->put( 'config-sync.json', array( 'options' => array( '*' ) ) );
+		Filters\expectApplied( 'axle_config_sync_allow_wildcard' )->andReturn( true );
+		$rules = $this->rules();
+
+		$this->assertSame( array( '*' ), $rules->tracked() );
+		$this->assertSame( array(), $rules->broad_patterns() );
+	}
+
 	public function test_patterns_and_owners(): void {
 		$rules = $this->rules();
 		$rules->track( 'acme_*', 'acme' );

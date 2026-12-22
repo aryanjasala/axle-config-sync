@@ -236,35 +236,103 @@ final class Options extends Base {
 	}
 
 	/**
+	 * How many option names one `*` pattern may match.
+	 *
+	 * @return int 500 to 50000, default 5000.
+	 */
+	public static function pattern_limit(): int {
+		/**
+		 * Filters how many options one `prefix_*` pattern may track. A pattern
+		 * that matches more is cut off and flagged on the Track tab and in
+		 * `wp axle-config-sync status`.
+		 *
+		 * @param int $limit Default 5000.
+		 */
+		return max( 500, min( 50000, (int) apply_filters( 'axle_config_sync_pattern_limit', 5000 ) ) );
+	}
+
+	/**
+	 * Option names matching a `*` pattern, and whether the list was cut off.
+	 *
+	 * @param string $pattern Pattern.
+	 * @return array{names: string[], capped: bool}
+	 */
+	public static function match_pattern( string $pattern ): array {
+		global $wpdb;
+
+		$key    = 'like_' . md5( $pattern );
+		$cached = wp_cache_get( $key, 'axle_config_sync' );
+		if ( is_array( $cached ) && isset( $cached['names'] ) ) {
+			return array(
+				'names'  => (array) $cached['names'],
+				'capped' => ! empty( $cached['capped'] ),
+			);
+		}
+
+		$limit  = self::pattern_limit();
+		$like   = implode( '%', array_map( array( $wpdb, 'esc_like' ), explode( '*', $pattern ) ) );
+		$names  = array();
+		$after  = '';
+		$more   = true;
+		$capped = false;
+		while ( $more ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Option names by pattern; there is no API for it. Cached below.
+			$batch = (array) $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s AND option_name > %s ORDER BY option_name LIMIT 500", $like, $after ) );
+			foreach ( $batch as $name ) {
+				$name = (string) $name;
+				if ( Rules::matches( $name, $pattern ) ) {
+					if ( count( $names ) >= $limit ) {
+						$capped = true;
+						break 2;
+					}
+					$names[] = $name;
+				}
+			}
+			$more  = count( $batch ) >= 500;
+			$after = $batch ? (string) end( $batch ) : '';
+		}
+
+		wp_cache_set(
+			$key,
+			array(
+				'names'  => $names,
+				'capped' => $capped,
+			),
+			'axle_config_sync',
+			MINUTE_IN_SECONDS
+		);
+
+		return array(
+			'names'  => $names,
+			'capped' => $capped,
+		);
+	}
+
+	/**
 	 * Option names matching a `*` pattern.
 	 *
 	 * @param string $pattern Pattern.
 	 * @return string[]
 	 */
 	public static function names_like( string $pattern ): array {
-		global $wpdb;
+		return self::match_pattern( $pattern )['names'];
+	}
 
-		$key    = 'like_' . md5( $pattern );
-		$cached = wp_cache_get( $key, 'axle_config_sync' );
-		if ( is_array( $cached ) ) {
-			return $cached;
+	/**
+	 * Tracked `*` patterns that match more options than the limit.
+	 *
+	 * @param string[] $patterns Tracked names and patterns.
+	 * @return string[]
+	 */
+	public static function capped_patterns( array $patterns ): array {
+		$capped = array();
+		foreach ( $patterns as $pattern ) {
+			if ( false !== strpos( $pattern, '*' ) && self::match_pattern( $pattern )['capped'] ) {
+				$capped[] = $pattern;
+			}
 		}
 
-		$like = implode( '%', array_map( array( $wpdb, 'esc_like' ), explode( '*', $pattern ) ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Option names by pattern; there is no API for it. Cached below.
-		$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_name LIMIT 500", $like ) );
-		$names = array_values(
-			array_filter(
-				array_map( 'strval', (array) $names ),
-				static function ( string $name ) use ( $pattern ): bool {
-					return Rules::matches( $name, $pattern );
-				}
-			)
-		);
-
-		wp_cache_set( $key, $names, 'axle_config_sync', MINUTE_IN_SECONDS );
-
-		return $names;
+		return $capped;
 	}
 
 	/**
