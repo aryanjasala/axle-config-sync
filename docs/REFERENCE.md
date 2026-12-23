@@ -244,6 +244,7 @@ Options only: theme mods, widgets, menus, navigation and roles are not locked, a
 | `axle_config_sync_lock_managed` | `bool $managed, string $option` | true when the option is tracked and has a file |
 | `axle_config_sync_lock_option_capability` | `string $capability, string $option` | `manage_options` |
 | `axle_config_sync_lock_override_minutes` | `int $minutes` | 30 (5 to 1440) |
+| `axle_config_sync_allow_wildcard` | `bool $allowed` | false, or true when `AXLE_CONFIG_SYNC_ALLOW_WILDCARD` is true: a bare `*` or a pattern with fewer than 3 fixed characters is ignored otherwise |
 | `axle_config_sync_lock_context` | `bool $is_save, string $option` | true on the core settings screens, a REST settings save and a Customizer save |
 | `axle_config_sync_pattern_limit` | `int $limit` | 5000 (500 to 50000): options one `prefix_*` pattern may track |
 | `axle_config_sync_directory` | `string $path` | `wp-content/axle-config` or `AXLE_CONFIG_SYNC_DIR` |
@@ -380,7 +381,7 @@ Permission: the `axle_config_sync_capability` capability. No ability can choose 
 
 | Command | What it does |
 | --- | --- |
-| `wp axle-config-sync status [--provider=] [--state=] [--format=]` | Every item and its state, plus a warning for a `prefix_*` pattern that hit the limit. Exit 1 when anything differs, 2 on conflicts |
+| `wp axle-config-sync status [--provider=] [--state=] [--format=]` | Every item and its state, plus warnings about too-broad or capped tracking patterns. Exit 1 when anything differs, 2 on conflicts |
 | `wp axle-config-sync diff <item>` | File and site values, line by line |
 | `wp axle-config-sync export [<item>...] [--all] [--dir=]` | Write files |
 | `wp axle-config-sync apply [<item>...] [--all] [--dry-run] [--allow-dangerous] [--force] [--inactive-theme] [--yes]` | Apply with a change set |

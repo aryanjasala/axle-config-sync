@@ -386,6 +386,13 @@ test.describe( 'Axle Config Sync', () => {
 		}
 	} );
 
+	test( 'a bare wildcard in the rules file is ignored and reported on the Track tab', async ( { page } ) => {
+		writeFile( 'config-sync.json', { schema: 1, providers: {}, options: [ '*', 'e2e_wild_*' ], owners: {}, not_secret: [] } );
+
+		await page.goto( SCREEN + '&tab=track' );
+		await expect( page.locator( '.acs-page .notice-warning.inline', { hasText: 'too broad' } ) ).toBeVisible();
+	} );
+
 	test( 'a short password under a tracked pattern is masked on export', async () => {
 		writeFile( 'config-sync.json', { schema: 1, providers: {}, options: [ 'e2e_mask_*' ], owners: {}, not_secret: [] } );
 		wpEval( 'update_option( "e2e_mask_smtp_pass", "abc" );' );
