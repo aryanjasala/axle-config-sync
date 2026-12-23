@@ -386,6 +386,18 @@ test.describe( 'Axle Config Sync', () => {
 		}
 	} );
 
+	test( 'pull requests stay off without a GitHub token', async ( { page } ) => {
+		expect( exitCode( 'axle-config-sync', 'drift-pr' ) ).not.toBe( 0 );
+
+		wp( 'option', 'update', 'blogname', 'Before drift' );
+		wp( 'axle-config-sync', 'export', 'blogname' );
+		wp( 'option', 'update', 'blogname', 'After drift' );
+		expect( exitCode( 'axle-config-sync', 'drift', '--check', '--format=count' ) ).toBe( 1 );
+		await page.goto( SCREEN + '&tab=drift' );
+		await expect( page.locator( '#acs-drift-bulk option[value="keep"]' ) ).toHaveCount( 1 );
+		await expect( page.locator( '#acs-drift-bulk option[value="pr"]' ) ).toHaveCount( 0 );
+	} );
+
 	test( 'a short password under a tracked pattern is masked on export', async () => {
 		writeFile( 'config-sync.json', { schema: 1, providers: {}, options: [ 'e2e_mask_*' ], owners: {}, not_secret: [] } );
 		wpEval( 'update_option( "e2e_mask_smtp_pass", "abc" );' );

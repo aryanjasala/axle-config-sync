@@ -232,6 +232,10 @@ final class Privacy implements Service {
 			Settings::retention_days()
 		);
 
+		if ( PullRequest::configured() ) {
+			$text .= ' ' . __( 'Because a GitHub token is set, the drift pull request sends the names of the people who changed a setting, with the changed settings files and their paths, to GitHub.', 'axle-config-sync' );
+		}
+
 		wp_add_privacy_policy_content( __( 'Axle Config Sync', 'axle-config-sync' ), '<p>' . esc_html( $text ) . '</p>' );
 	}
 }
