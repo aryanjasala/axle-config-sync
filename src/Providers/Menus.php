@@ -186,8 +186,9 @@ final class Menus extends Base {
 		$value = is_array( $value ) ? $value : array();
 		$name  = '' !== (string) ( $value['name'] ?? '' ) ? (string) $value['name'] : $slug;
 
+		// The nav menu functions unslash what they are given, so everything from the file is slashed first.
 		if ( ! $menu ) {
-			$menu_id = wp_create_nav_menu( $name );
+			$menu_id = wp_create_nav_menu( wp_slash( $name ) );
 			if ( is_wp_error( $menu_id ) ) {
 				throw new \RuntimeException( esc_html( $menu_id->get_error_message() ) );
 			}
@@ -198,9 +199,11 @@ final class Menus extends Base {
 
 		$updated = wp_update_nav_menu_object(
 			(int) $menu_id,
-			array(
-				'menu-name'   => $name,
-				'description' => (string) ( $value['description'] ?? '' ),
+			wp_slash(
+				array(
+					'menu-name'   => $name,
+					'description' => (string) ( $value['description'] ?? '' ),
+				)
 			)
 		);
 		if ( is_wp_error( $updated ) ) {
@@ -317,7 +320,7 @@ final class Menus extends Base {
 			$db_id    = isset( $existing[ $index ] ) ? (int) $existing[ $index ]->ID : 0;
 			$args     = self::item_args( (array) $item, $position, $parent > 0 && isset( $ids[ $parent ] ) ? $ids[ $parent ] : 0 );
 
-			$saved = wp_update_nav_menu_item( $menu_id, $db_id, $args );
+			$saved = wp_update_nav_menu_item( $menu_id, $db_id, wp_slash( $args ) );
 			if ( is_wp_error( $saved ) ) {
 				wp_defer_term_counting( false );
 				throw new \RuntimeException( esc_html( $saved->get_error_message() ) );
@@ -331,7 +334,7 @@ final class Menus extends Base {
 		// Children listed before their parent get the parent now that it exists.
 		foreach ( $deferred as $position => $pair ) {
 			if ( isset( $ids[ $pair[1] ] ) ) {
-				wp_update_nav_menu_item( $menu_id, $ids[ $position ], self::item_args( $pair[0], $position, $ids[ $pair[1] ] ) );
+				wp_update_nav_menu_item( $menu_id, $ids[ $position ], wp_slash( self::item_args( $pair[0], $position, $ids[ $pair[1] ] ) ) );
 			}
 		}
 

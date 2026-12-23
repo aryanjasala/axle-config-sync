@@ -714,16 +714,29 @@ final class Engine {
 	 * @param mixed    $value    Value, or null to remove.
 	 */
 	private function write_item( Provider $provider, string $id, $value ): void {
-		Drift::silently(
-			static function () use ( $provider, $id, $value ): void {
-				// The lock never stops this plugin's own apply or undo: it is how git reaches production.
-				Lock::bypass(
-					static function () use ( $provider, $id, $value ): void {
-						$provider->write( $id, $value );
-					}
-				);
+		// WP-CLI without --user has nobody signed in, so WordPress filters every post it saves as
+		// that of an untrusted writer. The files are written as they are, or they never match again.
+		$kses = 0 === get_current_user_id() && false !== has_filter( 'content_save_pre', 'wp_filter_post_kses' );
+		if ( $kses ) {
+			kses_remove_filters();
+		}
+
+		try {
+			Drift::silently(
+				static function () use ( $provider, $id, $value ): void {
+					// The lock never stops this plugin's own apply or undo: it is how git reaches production.
+					Lock::bypass(
+						static function () use ( $provider, $id, $value ): void {
+							$provider->write( $id, $value );
+						}
+					);
+				}
+			);
+		} finally {
+			if ( $kses ) {
+				kses_init_filters();
 			}
-		);
+		}
 	}
 
 	/**
