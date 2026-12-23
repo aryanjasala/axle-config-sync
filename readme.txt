@@ -4,7 +4,7 @@ Tags: config, deploy, staging, settings, git
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -194,6 +194,23 @@ The drift webhook is the only call to another server. It is off until you enter 
 The pull request feature is the second call to another server, and it is off until you define a GitHub token in wp-config.php. When you use it, the plugin sends the changed config files (secrets masked), a branch name and a pull request title and description to the GitHub API at api.github.com, using your token. It talks to the one repository you name. GitHub's terms (https://docs.github.com/en/site-policy/github-terms/github-terms-of-service) and privacy statement (https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) apply.
 
 == Changelog ==
+
+= 1.2.0 =
+* Fix: check the nonce before the capability
+* Fix: show the drift notice on its own screens only
+* Fix: escape helper markup with wp_kses at output
+* Fix: keep only read-only abilities
+* New: open a pull request with drifted settings
+* New: lint the config folder before a commit
+* New: check named pages after an apply and undo on failure
+* New: record what a settings screen changed and track it
+* Fix: refuse an export while the config directory is public
+* Fix: say change sets keep real values in the privacy text
+* Fix: clean up lock options and stop probing option names
+* Fix: ignore a bare wildcard in the tracking rules
+* Fix: lock only settings saves on production
+* Fix: track every option a prefix pattern matches
+* Fix: mask more secret key names and short passwords
 
 = 1.1.0 =
 * New: wrap long code values on small screens
