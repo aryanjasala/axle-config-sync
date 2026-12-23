@@ -219,6 +219,15 @@ The screen applies up to 200 items in one request (`axle_config_sync_apply_batch
 
 With Axle Read-Only Mode freezing the site, apply and undo are refused on the screen, the CLI, the REST route and the abilities (which are annotated destructive).
 
+## Record what a settings screen changed
+
+On the Track tab, **Start recording**, save the settings of a plugin, then **Stop recording**. Config Sync lists the options that changed, grouped into `prefix_*` patterns with the plugin that owns them. Pick the ones to track and press **Track selected**; the patterns are added to the tracking rules like any other.
+
+- Only option names and counts are kept, in a transient per person (30 minutes by default), so a recording survives the redirect after a save and goes away by itself. No values are stored.
+- Transients, caches, counters, timestamps and the never-sync list are left out, and so are options already tracked.
+- A pattern too short to be safe is not offered (the same rule as a bare `*` in the rules file). The review shows how many values would be masked as secrets, never the values.
+- Only the person who started a recording sees it, and the person needs the `axle_config_sync_capability` capability.
+
 ## Managed in git, locked on production
 
 On production, a setting that is tracked and has a file in the config directory is managed in git. A save through a core settings screen (`options.php`, Permalinks, Privacy), the Customizer or `/wp/v2/settings` is refused (through `pre_update_option` and a REST check), and the screen says so. A plugin or theme that writes a managed option on its own (a setup wizard, a "set as homepage" action, a theme switch) is not refused: the write goes through, fires `axle_config_sync_lock_passed`, and shows up as drift. The `axle_config_sync_lock_context` filter widens or narrows that:
@@ -248,6 +257,10 @@ Options only: theme mods, widgets, menus, navigation and roles are not locked, a
 | `axle_config_sync_allow_wildcard` | `bool $allowed` | false, or true when `AXLE_CONFIG_SYNC_ALLOW_WILDCARD` is true: a bare `*` or a pattern with fewer than 3 fixed characters is ignored otherwise |
 | `axle_config_sync_lock_context` | `bool $is_save, string $option` | true on the core settings screens, a REST settings save and a Customizer save |
 | `axle_config_sync_pattern_limit` | `int $limit` | 5000 (500 to 50000): options one `prefix_*` pattern may track |
+| `axle_config_sync_record_minutes` | `int $minutes` | 30 (1 to 240): how long a recording runs |
+| `axle_config_sync_record_limit` | `int $limit` | 300 (10 to 2000): different options one recording keeps |
+| `axle_config_sync_record_ignore` | `bool $ignore, string $option` | true for transients, counters, timestamps and never-sync options |
+| `axle_config_sync_record_patterns` | `array $patterns, string[] $names` | the suggested patterns |
 | `axle_config_sync_directory` | `string $path` | `wp-content/axle-config` or `AXLE_CONFIG_SYNC_DIR` |
 | `axle_config_sync_site_directory` | `string $folder, int $blog_id` | `sites/<blog_id>` |
 | `axle_config_sync_probe_url` | `string $url` | URL of the probe file |
@@ -303,6 +316,9 @@ add_filter( 'axle_config_sync_capability', fn () => 'manage_network_options' );
 | --- | --- |
 | `axle_config_sync_exported` | `array $items, string $directory` |
 | `axle_config_sync_lock_refused` | `string $option, int $user_id` |
+| `axle_config_sync_record_started` | `int $user_id` |
+| `axle_config_sync_record_stopped` | `string[] $options, int $user_id` |
+| `axle_config_sync_record_tracked` | `string[] $patterns, int $user_id` |
 | `axle_config_sync_lock_passed` | `string $option, int $user_id` |
 | `axle_config_sync_lock_override_granted` | `string $option, int $until, int $user_id` |
 | `axle_config_sync_apply_started` | `int $changeset_id, string[] $items` |
@@ -389,6 +405,7 @@ Permission: the `axle_config_sync_capability` capability. No ability can choose 
 | `wp axle-config-sync undo <changeset> [--force]` | Undo |
 | `wp axle-config-sync changesets [--format=]` | Past applies |
 | `wp axle-config-sync track <option-or-pattern> [--owner=]` / `untrack` | Tracking rules |
+| `wp axle-config-sync record start\|stop\|status\|track\|clear [--user=] [--format=]` | Record the options a settings screen changes, then track the patterns found. `track [<pattern>...]` adds the suggestions or the patterns you name |
 | `wp axle-config-sync secrets check [--dir=]` | Exit 1 when a file holds a secret |
 | `wp axle-config-sync secrets mark <item[#/pointer]>` | Mark a value as not a secret ("Not secrets" on the Track tab) |
 | `wp axle-config-sync providers [<provider> on\|off] [--format=]` | Show the providers, or turn one on or off (the checkboxes on the Track tab) |
