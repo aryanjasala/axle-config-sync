@@ -144,23 +144,25 @@ test.describe( 'Drift watch', () => {
 		expect( exitCode( 'axle-config-sync', 'drift' ) ).toBe( 1 );
 	} );
 
-	test( 'admins see a notice that they can dismiss until something else drifts', async ( { page } ) => {
+	test( 'admins see a notice on the Config Sync screens only, and can dismiss it until something else drifts', async ( { page } ) => {
 		wp( 'option', 'update', 'blogname', 'Changed on production' );
 		output( 'axle-config-sync', 'drift', '--check' );
 
 		await page.goto( '/wp-admin/index.php' );
+		await expect( page.locator( '.axle-drift-notice' ) ).toHaveCount( 0 );
+		await page.goto( `${ SCREEN }&tab=status` );
 		const notice = page.locator( '.axle-drift-notice' );
 		await expect( notice ).toContainText( '1 setting was changed on this site after its file was written (options/blogname)' );
 		await expect( notice.getByRole( 'link', { name: 'Review the changes' } ) ).toHaveAttribute( 'href', /tab=drift/ );
 
 		await notice.getByRole( 'link', { name: 'Dismiss until something else changes' } ).click();
 		await expect( page.locator( '.axle-drift-notice' ) ).toHaveCount( 0 );
-		await page.goto( '/wp-admin/index.php' );
+		await page.goto( `${ SCREEN }&tab=status` );
 		await expect( page.locator( '.axle-drift-notice' ) ).toHaveCount( 0 );
 
 		wp( 'option', 'update', 'blogdescription', 'Another change' );
 		output( 'axle-config-sync', 'drift', '--check' );
-		await page.goto( '/wp-admin/index.php' );
+		await page.goto( `${ SCREEN }&tab=status` );
 		await expect( page.locator( '.axle-drift-notice' ) ).toContainText( '2 settings were changed' );
 	} );
 

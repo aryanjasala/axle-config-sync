@@ -47,7 +47,7 @@ After every export and apply, the plugin remembers both sides, so it can tell "c
 You set `comments off` in the files. Production has had them on since Tuesday, and the next deploy would turn them off again without a word. Config Sync finds that for you.
 
 * A **daily check** (and one on demand) compares the live values with the files. A setting has drifted when it changed on the site after the files were written.
-* New drift raises an **admin notice** for people who can apply, a **Site Health** test, and, if you turn them on, an **email** and a **webhook**. Both are off by default. Each message lists the item, the value in the files and on the site (secrets masked), and who changed it.
+* New drift raises a **notice on the Config Sync screens** for people who can apply, a **Site Health** test, and, if you turn them on, an **email** and a **webhook**. Both are off by default. Each message lists the item, the value in the files and on the site (secrets masked), and who changed it.
 * The plugin records the user and time when a tracked setting changes, with a cheap hook that ignores every other option. If Activity Log with Undo is active, its entry is used instead.
 * "Keep site value" accepts the live value (when the folder cannot be written, you get the file to download or copy), and "Put back" is the normal apply with a preview and undo. Tick rows and use one bulk action for several.
 * An **expected list** holds settings a site may change on purpose. They are never reported.

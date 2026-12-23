@@ -326,7 +326,7 @@
       ]
     },
     {
-      "name": "Drift notice on the Dashboard",
+      "name": "Drift notice on the Status tab",
       "setup": [
         {
           "js": "seed.js",
@@ -337,7 +337,7 @@
           "call": "driftWatch"
         }
       ],
-      "url": "/wp-admin/index.php",
+      "url": "/wp-admin/options-general.php?page=axle-config-sync&tab=status",
       "include": [
         ".axle-drift-notice"
       ],

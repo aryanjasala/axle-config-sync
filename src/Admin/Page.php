@@ -405,14 +405,7 @@ final class Page implements Service {
 				$this->done( 'error', $file->get_error_message(), 'export' );
 				return;
 			}
-			nocache_headers();
-			header( 'Content-Type: application/zip' );
-			header( 'Content-Disposition: attachment; filename="axle-config-' . gmdate( 'Y-m-d' ) . '.zip"' );
-			header( 'Content-Length: ' . (string) filesize( $file ) );
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown, WordPress.Security.EscapeOutput.OutputNotEscaped -- A zip file this request just built, sent as the download.
-			echo file_get_contents( $file );
-			wp_delete_file( $file );
-			exit;
+			Download::send_file( $file, 'application/zip', 'axle-config-' . gmdate( 'Y-m-d' ) . '.zip' );
 		}
 
 		$result = $this->engine->export( $all ? null : $ids );
@@ -865,11 +858,7 @@ final class Page implements Service {
 			wp_die( esc_html( $compose['error'] ), 422 );
 		}
 
-		nocache_headers();
-		header( 'Content-Type: application/json; charset=utf-8' );
-		header( 'Content-Disposition: attachment; filename="' . sanitize_file_name( basename( $provider->file( $id ) ) ) . '"' );
-		echo $compose['json']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A JSON download, not HTML.
-		exit;
+		Download::send( (string) $compose['json'], 'application/json; charset=utf-8', basename( $provider->file( $id ) ) );
 	}
 
 	/**

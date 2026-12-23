@@ -88,7 +88,7 @@ A value a sanitize callback changes on the way in is "applied with changes" and 
 A setting has drifted when its site side moved after the last export or apply: the states "Changed on site" and "Conflict". A file that changed in git is not drift. The next deploy from the files would overwrite a drifted setting, which is the point of watching.
 
 - A check runs daily by WP-Cron (`axle_config_sync_drift_check`, schedule `axle_config_sync_drift_schedule`), from **Settings > Config Sync > Drift**, with `wp axle-config-sync drift --check`, or through the filters below. It stores the drifted items and the hash of each value, so a value that changes again counts as new drift.
-- New drift raises an admin notice for people who can apply (dismiss it per user, until something else drifts), a Site Health test, and, when you turn them on, an email and a webhook. Each new drift is sent once. Email and webhook are off by default.
+- New drift raises a notice on the Config Sync screens for people who can apply (dismiss it per user, until something else drifts), a Site Health test, and, when you turn them on, an email and a webhook. Each new drift is sent once. Email and webhook are off by default.
 - The email and the webhook carry the item, the value in the files and on the site (secrets masked as `{"$secret":"NAME"}`, long values cut), and who changed it. The webhook gets a JSON `POST` from `wp_safe_remote_post`, so it must be a public http or https URL. The pull request feature (off until you define a GitHub token) is the only other call to another server; see External services in the readme.
 - A change to a setting that is covered by the tracking rules records the user ID, the time and where it came from (admin, WP-CLI, cron, REST) in `axle_config_sync_drift_actors`. The hook leaves at once for every other option. The plugin's own apply, undo and export are never recorded. When Activity Log with Undo is active and has an entry for the option, its user and time are used instead. Changes to menus, navigation and widgets are recorded per provider; a change that happened before the item was last synced is ignored.
 - **Keep site value** (Bulk actions: Keep site values) accepts the live value: it runs the normal export for the item and the state moves on. When the config directory is not writable, the screen offers the file to download or copy instead. **Put back** (a row action, or Bulk actions: Put back from files) is the normal apply: a preview, a change set and undo.
@@ -348,7 +348,7 @@ Options only: theme mods, widgets, menus, navigation and roles are not locked, a
 | `axle_config_sync_drift_email` | `array $mail, array $new` | `to`, `subject`, `message` |
 | `axle_config_sync_drift_webhook_payload` | `array $payload, array $new` | event, site, environment, items |
 | `axle_config_sync_drift_webhook_timeout` | `int $seconds` | 3 (1 to 3) |
-| `axle_config_sync_drift_notice` | `bool $show` | true while there is drift and the notice is not dismissed |
+| `axle_config_sync_drift_notice` | `bool $show` | true on the Config Sync screens while there is drift and the notice is not dismissed |
 | `axle_config_sync_wpcfm_directory` | `string $path` | WP-CFM's folder, or `wp-content/config` |
 | `axle_config_sync_wpcfm_map` | `array $map, string $key` | `id` and `reason` for a WP-CFM key |
 | `axle_config_sync_wpcfm_max_items` | `int $max` | 2000 (1 to 20000) |

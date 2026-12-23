@@ -46,7 +46,7 @@ final class DriftNotice implements Service {
 	}
 
 	/**
-	 * Prints the notice.
+	 * Prints the notice on the Config Sync screens, except the Drift tab.
 	 */
 	public function render(): void {
 		if ( ! current_user_can( Settings::capability() ) ) {
@@ -68,7 +68,12 @@ final class DriftNotice implements Service {
 		}
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only screen check.
-		if ( isset( $_GET['page'], $_GET['tab'] ) && Page::SLUG === sanitize_key( wp_unslash( $_GET['page'] ) ) && 'drift' === sanitize_key( wp_unslash( $_GET['tab'] ) ) ) {
+		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only screen check.
+		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : '';
+
+		// Only on this plugin's own screens, and not on the tab that already lists the drift.
+		if ( Page::SLUG !== $page || 'drift' === $tab ) {
 			return;
 		}
 
