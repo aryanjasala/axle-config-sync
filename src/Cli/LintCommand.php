@@ -81,12 +81,14 @@ final class LintCommand {
 		$format = (string) \WP_CLI\Utils\get_flag_value( $assoc_args, 'format', 'table' );
 		if ( 'count' === $format ) {
 			\WP_CLI::line( (string) count( $found ) );
-		} elseif ( $found ) {
+		} elseif ( $found || 'table' !== $format ) {
 			\WP_CLI\Utils\format_items( $format, $found, array( 'file', 'rule', 'pointer', 'message' ) );
 		}
 
 		if ( ! $found ) {
-			\WP_CLI::success( 'The config files are clean.' );
+			if ( 'table' === $format ) {
+				\WP_CLI::success( 'The config files are clean.' );
+			}
 			return;
 		}
 

@@ -186,10 +186,13 @@ final class RecordCommand {
 			);
 		}
 
-		\WP_CLI::log( sprintf( 'State: %s.', $state['state'] ) );
+		// A script reading csv, json or yaml gets the list alone on standard output, empty or not.
+		if ( 'table' === $format ) {
+			\WP_CLI::log( sprintf( 'State: %s.', $state['state'] ) );
+		}
 		if ( 'count' === $format ) {
 			\WP_CLI::line( (string) count( $rows ) );
-		} elseif ( $rows ) {
+		} elseif ( $rows || 'table' !== $format ) {
 			\WP_CLI\Utils\format_items( $format, $rows, array( 'pattern', 'changed', 'matches', 'secrets', 'owner', 'narrow' ) );
 		}
 	}

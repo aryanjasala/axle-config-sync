@@ -96,7 +96,9 @@ final class ImportCommand {
 				'reason' => $row['reason'],
 			);
 		}
-		\WP_CLI\Utils\format_items( (string) \WP_CLI\Utils\get_flag_value( $assoc_args, 'format', 'table' ), $rows, array( 'bundle', 'wpcfm', 'item', 'result', 'reason' ) );
+		$format = (string) \WP_CLI\Utils\get_flag_value( $assoc_args, 'format', 'table' );
+		$table  = 'table' === $format;
+		\WP_CLI\Utils\format_items( $format, $rows, array( 'bundle', 'wpcfm', 'item', 'result', 'reason' ) );
 
 		foreach ( $plan['errors'] as $bundle_name => $error ) {
 			\WP_CLI::warning( $bundle_name . ': ' . $error );
@@ -111,15 +113,20 @@ final class ImportCommand {
 					}
 				)
 			);
-			\WP_CLI::success( sprintf( 'Dry run: %d file(s) would be written. Nothing was changed.', $write ) );
+			if ( $table ) {
+				\WP_CLI::success( sprintf( 'Dry run: %d file(s) would be written. Nothing was changed.', $write ) );
+			}
 			return;
 		}
 
 		foreach ( $result['refused'] as $id => $reason ) {
 			\WP_CLI::warning( $id . ': ' . $reason );
 		}
-		if ( $result['tracked'] ) {
+		if ( $result['tracked'] && $table ) {
 			\WP_CLI::log( 'Now tracking: ' . implode( ', ', $result['tracked'] ) );
+		}
+		if ( ! $table ) {
+			return;
 		}
 		\WP_CLI::success( sprintf( 'Wrote %d Config Sync file(s) to %s. The site and the WP-CFM files were not changed. Review with: wp axle-config-sync status', count( $result['written'] ), $result['directory'] ) );
 	}
