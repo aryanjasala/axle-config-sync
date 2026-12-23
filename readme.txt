@@ -97,7 +97,7 @@ Every default, list, limit and message has a filter, and every step of an apply 
 
 = Privacy =
 
-Change sets record the user who applied or exported, and when. The drift watch also keeps the user ID and the time of the last change to each tracked setting, so it can say who changed it. Those records go away after the retention period once the setting no longer drifts. The plugin adds suggested text to Settings > Privacy and takes part in Tools > Export Personal Data and Erase Personal Data (erasing keeps the history without the user, and clears the user from drift records). Change sets are deleted after 30 days, or beyond 50. Settings files can hold the admin email address; the preview flags email addresses and suggests an environment file for them.
+Change sets record the user who applied or exported, and when, and keep each setting's value before and after so an apply can be undone. That includes a secret that was filled in from a constant or an environment variable, once it has been written to the site. The drift watch also keeps the user ID and the time of the last change to each tracked setting, so it can say who changed it. Those records go away after the retention period once the setting no longer drifts. The plugin adds suggested text to Settings > Privacy and takes part in Tools > Export Personal Data and Erase Personal Data (erasing keeps the history without the user, and clears the user from drift records). Change sets are deleted after 30 days, or beyond 50. Settings files can hold the admin email address; the preview flags email addresses and suggests an environment file for them.
 
 == Frequently Asked Questions ==
 
