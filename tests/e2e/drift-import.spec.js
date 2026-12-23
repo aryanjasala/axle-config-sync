@@ -366,7 +366,7 @@ test.describe( 'WP-CFM import', () => {
 		expect( cfmHash() ).toBe( before );
 	} );
 
-	test( 'the ability previews without writing, and an editor cannot import', async ( { browser } ) => {
+	test( 'the ability previews without writing, and an editor cannot preview', async ( { browser } ) => {
 		test.skip( ! hasAbilities(), 'The Abilities API needs WordPress 6.9.' );
 		const admin = await appPasswordClient( 'admin', 'acs-import-admin' );
 		try {
@@ -386,7 +386,7 @@ test.describe( 'WP-CFM import', () => {
 		const editor = await appPasswordClient( 'acs-editor', 'acs-editor-import' );
 		try {
 			expect( ( await page.goto( `${ SCREEN }&tab=import` ) ).status() ).toBe( 403 );
-			expect( ( await editor.call( 'POST', '/wp-abilities/v1/abilities/axle-config-sync/import-wp-cfm/run', { input: {} } ) ).status ).toBe( 403 );
+			expect( ( await editor.call( 'GET', '/wp-abilities/v1/abilities/axle-config-sync/preview-wp-cfm-import/run?input[bundles][]=main' ) ).status ).toBe( 403 );
 			expect( readFile( 'options/blogname.json' ) ).toBeNull();
 		} finally {
 			await editor.dispose();
