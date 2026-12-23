@@ -215,12 +215,12 @@ final class View {
 		echo '<dt>' . esc_html__( 'Config directory', 'axle-config-sync' ) . '</dt><dd><code>' . esc_html( $directory->path() ) . '</code> ';
 		echo $directory->writable() ? '<span class="axle-badge axle-badge--good">' . esc_html__( 'Writable', 'axle-config-sync' ) . '</span>' : '<span class="axle-badge axle-badge--error">' . esc_html__( 'Not writable', 'axle-config-sync' ) . '</span>';
 		echo '</dd>';
-		echo '<dt>' . esc_html__( 'Last export', 'axle-config-sync' ) . '</dt><dd>' . self::when_who( $state['last_export'] ) . '</dd>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in when_who().
-		echo '<dt>' . esc_html__( 'Last apply', 'axle-config-sync' ) . '</dt><dd>' . self::when_who( $state['last_apply'] ) . '</dd>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in when_who().
+		echo wp_kses( '<dt>' . esc_html__( 'Last export', 'axle-config-sync' ) . '</dt><dd>' . self::when_who( $state['last_export'] ) . '</dd>', Html::allowed() );
+		echo wp_kses( '<dt>' . esc_html__( 'Last apply', 'axle-config-sync' ) . '</dt><dd>' . self::when_who( $state['last_apply'] ) . '</dd>', Html::allowed() );
 		if ( $this->lock ) {
 			echo '<dt>' . esc_html__( 'Managed in git', 'axle-config-sync' ) . '</dt><dd>' . esc_html( $this->lock_line() ) . ' <a href="' . esc_url( Page::url( 'track' ) . '#acs-lock-title' ) . '">' . esc_html__( 'Lock settings', 'axle-config-sync' ) . '</a></dd>';
 		}
-		echo '<dt>' . esc_html__( 'Last drift check', 'axle-config-sync' ) . '</dt><dd>' . AxleUi::relative_time( $this->drift->state()['checked_at'], __( 'Not yet', 'axle-config-sync' ) ) . '</dd>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in relative_time().
+		echo wp_kses( '<dt>' . esc_html__( 'Last drift check', 'axle-config-sync' ) . '</dt><dd>' . AxleUi::relative_time( $this->drift->state()['checked_at'], __( 'Not yet', 'axle-config-sync' ) ) . '</dd>', Html::allowed() );
 		echo '</dl></section>';
 
 		$this->web_root_notice();
@@ -282,7 +282,7 @@ final class View {
 			$text  = __( 'The directory is inside the web root, and the check request did not get through. Apache follows the .htaccess deny; on nginx, add this rule to the site config:', 'axle-config-sync' );
 		}
 
-		echo '<div class="notice ' . esc_attr( $class ) . ' inline acs-webroot acs-webroot-' . esc_attr( $reach ) . '"><p>' . esc_html( $text ) . '</p><pre>' . esc_html( $directory->nginx_rule() ) . '</pre>' . $again . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
+		echo wp_kses( '<div class="notice ' . esc_attr( $class ) . ' inline acs-webroot acs-webroot-' . esc_attr( $reach ) . '"><p>' . esc_html( $text ) . '</p><pre>' . esc_html( $directory->nginx_rule() ) . '</pre>' . $again . '</div>', Html::allowed() );
 	}
 
 	/**
@@ -361,7 +361,7 @@ final class View {
 				$state === $last ? '' : ' |'
 			);
 		}
-		echo '<ul class="subsubsub acs-counts">' . implode( '', $links ) . '</ul>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
+		echo wp_kses( '<ul class="subsubsub acs-counts">' . implode( '', $links ) . '</ul>', Html::allowed() );
 
 		echo '<form method="get" id="acs-filter-form" action="' . esc_url( admin_url( 'options-general.php' ) ) . '"><input type="hidden" name="page" value="' . esc_attr( Page::SLUG ) . '"><input type="hidden" name="tab" value="status">';
 		if ( '' !== $filters['state'] ) {
@@ -394,7 +394,7 @@ final class View {
 				esc_html( $row['id'] )
 			);
 			echo '<td>' . esc_html( $this->provider_title( $row['provider'] ) ) . '</td>';
-			echo '<td>' . self::state_badge( $row['state'] ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in state_badge().
+			echo wp_kses( '<td>' . self::state_badge( $row['state'] ) . '</td>', Html::allowed() );
 			echo '<td>';
 			$this->notes( $row );
 			echo '</td></tr>';
@@ -454,7 +454,7 @@ final class View {
 
 		echo '<section class="axle-card">';
 		echo '<h2 class="axle-card__title">' . esc_html( $row['label'] ) . ' <code>' . esc_html( $row['id'] ) . '</code></h2>';
-		echo '<dl class="axle-facts"><dt>' . esc_html__( 'State', 'axle-config-sync' ) . '</dt><dd>' . self::state_badge( $row['state'] ) . '</dd>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in state_badge().
+		echo wp_kses( '<dl class="axle-facts"><dt>' . esc_html__( 'State', 'axle-config-sync' ) . '</dt><dd>' . self::state_badge( $row['state'] ) . '</dd>', Html::allowed() );
 		echo '<dt>' . esc_html__( 'File', 'axle-config-sync' ) . '</dt><dd><code class="acs-file">' . esc_html( $row['file'] ) . '</code></dd></dl>';
 		$this->notes( $row );
 		echo '</section>';
@@ -595,7 +595,7 @@ final class View {
 			esc_attr( 'acs-h-' . md5( $row['id'] ) )
 		);
 		printf( '<h3 class="axle-card__title" id="%1$s">%2$s <code>%3$s</code></h3>', esc_attr( 'acs-h-' . md5( $row['id'] ) ), esc_html( $row['label'] ), esc_html( $row['id'] ) );
-		echo '<p>' . self::state_badge( $row['base_state'] ) . ' <span class="axle-badge axle-badge--' . esc_attr( $tones[ $row['action'] ] ?? 'neutral' ) . ' acs-action">' . esc_html( $labels[ $row['action'] ] ?? '' ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in state_badge().
+		echo wp_kses( '<p>' . self::state_badge( $row['base_state'] ) . ' <span class="axle-badge axle-badge--' . esc_attr( $tones[ $row['action'] ] ?? 'neutral' ) . ' acs-action">' . esc_html( $labels[ $row['action'] ] ?? '' ) . '</span>', Html::allowed() );
 		if ( '' !== $row['summary'] ) {
 			echo ' <span class="acs-summary">' . esc_html( $row['summary'] ) . '</span>';
 		}
@@ -686,7 +686,7 @@ final class View {
 		echo '<p>' . esc_html__( 'Not sure which options a plugin keeps its settings in? Press Record, save that plugin\'s settings in another tab, then stop. The options that changed come back grouped, with a preview, ready to track.', 'axle-config-sync' ) . '</p>';
 
 		if ( 'idle' === $state['state'] ) {
-			echo $this->button_form( 'record_start', __( 'Start recording', 'axle-config-sync' ), 'button button-primary' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in button_form().
+			echo wp_kses( $this->button_form( 'record_start', __( 'Start recording', 'axle-config-sync' ), 'button button-primary' ), Html::allowed() );
 			echo '</section>';
 			return;
 		}
@@ -700,13 +700,13 @@ final class View {
 					Recorder::minutes()
 				)
 			) . '</p></div>';
-			echo '<div class="axle-toolbar">' . $this->button_form( 'record_stop', __( 'Stop recording', 'axle-config-sync' ), 'button button-primary' ) . $this->button_form( 'record_clear', __( 'Cancel', 'axle-config-sync' ) ) . '</div></section>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in button_form().
+			echo wp_kses( '<div class="axle-toolbar">' . $this->button_form( 'record_stop', __( 'Stop recording', 'axle-config-sync' ), 'button button-primary' ) . $this->button_form( 'record_clear', __( 'Cancel', 'axle-config-sync' ) ) . '</div></section>', Html::allowed() );
 			return;
 		}
 
 		if ( ! $state['names'] ) {
 			echo '<p>' . esc_html__( 'The recording saw no option that could be tracked. Core settings, caches, counters and options that are already tracked are left out.', 'axle-config-sync' ) . '</p>';
-			echo $this->button_form( 'record_start', __( 'Record again', 'axle-config-sync' ) ) . '</section>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in button_form().
+			echo wp_kses( $this->button_form( 'record_start', __( 'Record again', 'axle-config-sync' ) ) . '</section>', Html::allowed() );
 			return;
 		}
 
@@ -737,7 +737,7 @@ final class View {
 		echo '</tbody></table></div>';
 		echo '<p class="description">' . esc_html__( 'Values are never shown. Secrets are written to the files as markers, not as text. The plugin folder is used for the version check on apply.', 'axle-config-sync' ) . '</p>';
 		submit_button( __( 'Track selected', 'axle-config-sync' ), 'primary', 'submit', false );
-		echo ' </form>' . $this->button_form( 'record_clear', __( 'Discard', 'axle-config-sync' ) ) . '</section>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in button_form().
+		echo wp_kses( ' </form>' . $this->button_form( 'record_clear', __( 'Discard', 'axle-config-sync' ) ) . '</section>', Html::allowed() );
 	}
 
 	/**
@@ -765,7 +765,7 @@ final class View {
 		echo '</dd><dt>' . esc_html__( 'Managed settings', 'axle-config-sync' ) . '</dt><dd>' . esc_html( (string) count( $managed ) ) . '</dd>';
 		foreach ( $this->lock->overrides() as $name => $entry ) {
 			if ( $entry['until'] > $now ) {
-				echo '<dt>' . esc_html__( 'Open override', 'axle-config-sync' ) . '</dt><dd><code>' . esc_html( $name ) . '</code> ' . AxleUi::relative_time( $entry['until'] ) . '</dd>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in relative_time().
+				echo wp_kses( '<dt>' . esc_html__( 'Open override', 'axle-config-sync' ) . '</dt><dd><code>' . esc_html( $name ) . '</code> ' . AxleUi::relative_time( $entry['until'] ) . '</dd>', Html::allowed() );
 			}
 		}
 		echo '</dl>';
@@ -940,7 +940,7 @@ final class View {
 			$user = $row['user_id'] ? get_userdata( $row['user_id'] ) : false;
 			echo '<tr data-changeset="' . esc_attr( (string) $row['id'] ) . '">';
 			echo '<td>#' . esc_html( (string) $row['id'] ) . ( $row['undo_of'] ? ' <span class="acs-undo-of">' . esc_html( sprintf( /* translators: %d: change set ID. */ __( 'undo of #%d', 'axle-config-sync' ), $row['undo_of'] ) ) . '</span>' : '' ) . '</td>';
-			echo '<td>' . AxleUi::relative_time( (int) strtotime( $row['created_gmt'] . ' UTC' ) ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in relative_time().
+			echo wp_kses( '<td>' . AxleUi::relative_time( (int) strtotime( $row['created_gmt'] . ' UTC' ) ) . '</td>', Html::allowed() );
 			echo '<td>' . esc_html( $user ? $user->display_name : '' ) . '</td>';
 			echo '<td>' . esc_html( $row['via'] ) . ' <span class="acs-envname">' . esc_html( $row['environment'] ) . '</span></td>';
 			echo '<td>' . esc_html( (string) $row['items_count'] ) . ' <span class="acs-item-ids">' . esc_html( implode( ', ', array_slice( $row['item_ids'], 0, 5 ) ) . ( count( $row['item_ids'] ) > 5 ? ', ...' : '' ) ) . '</span></td>';
@@ -1141,7 +1141,7 @@ final class View {
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="axle_config_sync_drift_check">';
 		wp_nonce_field( 'axle_config_sync_drift_check' );
 		echo '<button type="submit" class="button button-primary">' . esc_html__( 'Check for drift now', 'axle-config-sync' ) . '</button></form>';
-		echo '<span class="axle-toolbar__end">' . esc_html__( 'Last check:', 'axle-config-sync' ) . ' ' . AxleUi::relative_time( $state['checked_at'], __( 'not yet', 'axle-config-sync' ) ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in relative_time().
+		echo wp_kses( '<span class="axle-toolbar__end">' . esc_html__( 'Last check:', 'axle-config-sync' ) . ' ' . AxleUi::relative_time( $state['checked_at'], __( 'not yet', 'axle-config-sync' ) ) . '</span>', Html::allowed() );
 		echo '</div>';
 
 		echo '<p class="acs-alerts-line">' . esc_html(
@@ -1210,7 +1210,7 @@ final class View {
 			$key = md5( $id );
 			echo '<tr data-item="' . esc_attr( $id ) . '">';
 			printf( '<th scope="row" class="check-column"><input type="checkbox" name="items[]" value="%1$s" id="%2$s" aria-label="%3$s"></th>', esc_attr( $id ), esc_attr( 'acs-drift-' . $key ), esc_attr( $item['label'] ) );
-			printf( '<td><a class="row-title" href="%1$s">%2$s</a><br><code>%3$s</code> %4$s', esc_url( Page::url( 'status', array( 'item' => $id ) ) ), esc_html( $item['label'] ), esc_html( $id ), self::state_badge( $item['state'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in state_badge().
+			echo wp_kses( sprintf( '<td><a class="row-title" href="%1$s">%2$s</a><br><code>%3$s</code> %4$s', esc_url( Page::url( 'status', array( 'item' => $id ) ) ), esc_html( $item['label'] ), esc_html( $id ), self::state_badge( $item['state'] ) ), Html::allowed() );
 
 			echo '<ul class="acs-row-actions">';
 			if ( $writable ) {
@@ -1246,7 +1246,7 @@ final class View {
 			} else {
 				echo '<span class="axle-muted">' . esc_html__( 'Who: not recorded', 'axle-config-sync' ) . '</span><br>';
 			}
-			echo AxleUi::relative_time( (int) $item['since'], __( 'Unknown', 'axle-config-sync' ) ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in relative_time().
+			echo wp_kses( AxleUi::relative_time( (int) $item['since'], __( 'Unknown', 'axle-config-sync' ) ) . '</td>', Html::allowed() );
 
 			echo '<td><div class="axle-diff axle-diff--labelled"><del data-label="' . esc_attr__( 'Files', 'axle-config-sync' ) . '">' . esc_html( '' === $item['before'] ? '-' : $item['before'] ) . '</del><ins data-label="' . esc_attr__( 'This site', 'axle-config-sync' ) . '">' . esc_html( '' === $item['after'] ? '-' : $item['after'] ) . '</ins></div></td>';
 			echo '</tr>';
