@@ -386,6 +386,30 @@ test.describe( 'Axle Config Sync', () => {
 		}
 	} );
 
+	test( 'a short password under a tracked pattern is masked on export', async () => {
+		writeFile( 'config-sync.json', { schema: 1, providers: {}, options: [ 'e2e_mask_*' ], owners: {}, not_secret: [] } );
+		wpEval( 'update_option( "e2e_mask_smtp_pass", "abc" );' );
+
+		wp( 'axle-config-sync', 'export', 'e2e_mask_smtp_pass' );
+		expect( allFileText() ).not.toContain( '"abc"' );
+		expect( allFileText() ).toContain( '$secret' );
+
+		wpEval( 'delete_option( "e2e_mask_smtp_pass" );' );
+	} );
+
+	test( 'lint fails on a committed secret, a machine-only address and a role with admin powers, and passes when clean', async () => {
+		wp( 'axle-config-sync', 'export', 'blogname' );
+		expect( exitCode( 'axle-config-sync', 'lint' ) ).toBe( 0 );
+
+		writeFile( 'options/e2e_lint.json', { schema: 1, provider: 'options', id: 'options/e2e_lint', owner: 'core', value: { smtp_pass: 'abc', site: 'http://shop.test/x' } } );
+		writeFile( 'roles/e2e_lint_role.json', { schema: 1, provider: 'roles', id: 'roles/e2e_lint_role', owner: 'core', value: { name: 'Lint', capabilities: { read: true, manage_options: true } } } );
+
+		expect( exitCode( 'axle-config-sync', 'lint' ) ).toBe( 1 );
+		expect( exitCode( 'axle-config-sync', 'lint', '--rules=role_caps' ) ).toBe( 1 );
+		expect( exitCode( 'axle-config-sync', 'lint', '--rules=secret' ) ).toBe( 1 );
+		expect( wp( 'axle-config-sync', 'lint', '--hook' ) ).toContain( 'axle-config-sync lint --dir=' );
+	} );
+
 	test( 'a bare wildcard in the rules file is ignored and reported on the Track tab', async ( { page } ) => {
 		writeFile( 'config-sync.json', { schema: 1, providers: {}, options: [ '*', 'e2e_wild_*' ], owners: {}, not_secret: [] } );
 
@@ -432,17 +456,6 @@ test.describe( 'Axle Config Sync', () => {
 		wp( 'axle-config-sync', 'record', 'track', '--user=admin' );
 		expect( readFile( 'config-sync.json' ).options ).toContain( 'acscli_*' );
 		wpEval( 'delete_option( "acscli_one" ); delete_option( "acscli_two" );' );
-	} );
-
-	test( 'a short password under a tracked pattern is masked on export', async () => {
-		writeFile( 'config-sync.json', { schema: 1, providers: {}, options: [ 'e2e_mask_*' ], owners: {}, not_secret: [] } );
-		wpEval( 'update_option( "e2e_mask_smtp_pass", "abc" );' );
-
-		wp( 'axle-config-sync', 'export', 'e2e_mask_smtp_pass' );
-		expect( allFileText() ).not.toContain( '"abc"' );
-		expect( allFileText() ).toContain( '$secret' );
-
-		wpEval( 'delete_option( "e2e_mask_smtp_pass" );' );
 	} );
 
 	test( 'an editor gets 403 on the screen, the REST route and the abilities', async ( { browser } ) => {

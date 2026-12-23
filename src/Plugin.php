@@ -11,6 +11,7 @@ use AryanX\Axle\ConfigSync\Admin\Page;
 use AryanX\Axle\ConfigSync\Admin\DriftNotice;
 use AryanX\Axle\ConfigSync\Cli\Command;
 use AryanX\Axle\ConfigSync\Cli\ImportCommand;
+use AryanX\Axle\ConfigSync\Cli\LintCommand;
 use AryanX\Axle\ConfigSync\Cli\RecordCommand;
 use AryanX\Axle\ConfigSync\Cli\SecretsCommand;
 use AryanX\Axle\ConfigSync\Health\SiteHealth;
@@ -178,6 +179,7 @@ final class Plugin {
 			\WP_CLI::add_command( 'axle-config-sync', new Command( $this->engine, $this->drift, $this->lock ) );
 			\WP_CLI::add_command( 'axle-config-sync import', new ImportCommand( $this->wpcfm ) );
 			\WP_CLI::add_command( 'axle-config-sync secrets', new SecretsCommand( $this->engine ) );
+			\WP_CLI::add_command( 'axle-config-sync lint', new LintCommand( $this->engine->directory() ) );
 			\WP_CLI::add_command( 'axle-config-sync record', new RecordCommand( $this->engine, $this->recorder ) );
 		}
 	}
