@@ -792,10 +792,10 @@ final class Page implements Service {
 	 * Drift: "Expect this change" as a row action link.
 	 */
 	public function handle_drift_expect_link(): void {
+		check_admin_referer( 'axle_config_sync_drift_expect_link' );
 		if ( ! current_user_can( Settings::capability() ) ) {
 			wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'axle-config-sync' ), 403 );
 		}
-		check_admin_referer( 'axle_config_sync_drift_expect_link' );
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Checked above.
 		$id = isset( $_GET['item'] ) ? Drift::clean_id( sanitize_text_field( wp_unslash( $_GET['item'] ) ) ) : '';
@@ -841,10 +841,10 @@ final class Page implements Service {
 	 * Drift: download the file an item would get, for when the folder is not writable.
 	 */
 	public function handle_drift_download(): void {
+		check_admin_referer( 'axle_config_sync_drift_download' );
 		if ( ! current_user_can( Settings::capability() ) ) {
 			wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'axle-config-sync' ), 403 );
 		}
-		check_admin_referer( 'axle_config_sync_drift_download' );
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Checked above.
 		$id       = isset( $_GET['item'] ) ? $this->engine->normalize_id( sanitize_text_field( wp_unslash( $_GET['item'] ) ) ) : '';
@@ -933,10 +933,10 @@ final class Page implements Service {
 	 * @param string $action Nonce action.
 	 */
 	private function guard( string $action ): void {
+		check_admin_referer( $action );
 		if ( ! current_user_can( Settings::capability() ) ) {
 			wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'axle-config-sync' ), 403 );
 		}
-		check_admin_referer( $action );
 	}
 
 	/**
