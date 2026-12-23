@@ -228,6 +228,16 @@ On the Track tab, **Start recording**, save the settings of a plugin, then **Sto
 - A pattern too short to be safe is not offered (the same rule as a bare `*` in the rules file). The review shows how many values would be masked as secrets, never the values.
 - Only the person who started a recording sees it, and the person needs the `axle_config_sync_capability` capability.
 
+## Check pages after an apply
+
+On the Track tab, **Check pages after an apply** names the pages that must keep working, such as `/` and `/checkout/` (paths on this site, up to 20). Before an apply writes anything each page is loaded once; afterwards each is loaded again.
+
+- A page that worked before and now returns a server or client error, a critical error screen or no answer is a failure. The change set is undone by itself, and History says which page broke and which change set undid it.
+- A page that was already broken before the apply is left out, so a broken page cannot make every apply undo itself.
+- A page that only times out is reported as slow and never undoes anything: a cache warming up looks the same.
+- The requests go to this site only (a full URL on another host is dropped), one page at a time, inside a time budget. Untick **Undo the change set when a page breaks** to only report.
+- The same result comes back from `wp axle-config-sync apply` (exit code 3 when it undid the change set) and from the REST apply route as `check`. Another plugin, such as Axle Smoke Test, adds its own verdict with the `axle_config_sync_check_result` filter.
+
 ## Managed in git, locked on production
 
 On production, a setting that is tracked and has a file in the config directory is managed in git. A save through a core settings screen (`options.php`, Permalinks, Privacy), the Customizer or `/wp/v2/settings` is refused (through `pre_update_option` and a REST check), and the screen says so. A plugin or theme that writes a managed option on its own (a setup wizard, a "set as homepage" action, a theme switch) is not refused: the write goes through, fires `axle_config_sync_lock_passed`, and shows up as drift. The `axle_config_sync_lock_context` filter widens or narrows that:
@@ -261,6 +271,13 @@ Options only: theme mods, widgets, menus, navigation and roles are not locked, a
 | `axle_config_sync_record_limit` | `int $limit` | 300 (10 to 2000): different options one recording keeps |
 | `axle_config_sync_record_ignore` | `bool $ignore, string $option` | true for transients, counters, timestamps and never-sync options |
 | `axle_config_sync_record_patterns` | `array $patterns, string[] $names` | the suggested patterns |
+| `axle_config_sync_check_enabled` | `bool $enabled` | off until pages are named on the Track tab |
+| `axle_config_sync_check_auto_undo` | `bool $auto_undo` | true: a failed check undoes the change set |
+| `axle_config_sync_check_urls` | `string[] $urls` | the saved pages, as paths on this site |
+| `axle_config_sync_check_timeout` | `int $seconds` | 8 (1 to 30): one page, before it counts as slow |
+| `axle_config_sync_check_budget` | `int $seconds` | 30 (5 to 120): all pages in one round |
+| `axle_config_sync_check_request_args` | `array $args, string $path` | arguments of the loopback request |
+| `axle_config_sync_check_result` | `array $check, array $baseline, int $changeset` | the result; add a failure of your own |
 | `axle_config_sync_directory` | `string $path` | `wp-content/axle-config` or `AXLE_CONFIG_SYNC_DIR` |
 | `axle_config_sync_site_directory` | `string $folder, int $blog_id` | `sites/<blog_id>` |
 | `axle_config_sync_probe_url` | `string $url` | URL of the probe file |
@@ -319,6 +336,8 @@ add_filter( 'axle_config_sync_capability', fn () => 'manage_network_options' );
 | `axle_config_sync_record_started` | `int $user_id` |
 | `axle_config_sync_record_stopped` | `string[] $options, int $user_id` |
 | `axle_config_sync_record_tracked` | `string[] $patterns, int $user_id` |
+| `axle_config_sync_checked` | `array $check, int $changeset` |
+| `axle_config_sync_auto_undone` | `int $undo_id, int $changeset, string[] $pages` |
 | `axle_config_sync_lock_passed` | `string $option, int $user_id` |
 | `axle_config_sync_lock_override_granted` | `string $option, int $until, int $user_id` |
 | `axle_config_sync_apply_started` | `int $changeset_id, string[] $items` |

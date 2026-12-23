@@ -229,6 +229,7 @@ final class Controller implements Service {
 				'applied'   => array_values( $result['applied'] ),
 				'changed'   => array_values( $result['changed'] ),
 				'skipped'   => (object) $result['skipped'],
+				'check'     => isset( $result['check'] ) ? (object) $result['check'] : null,
 			)
 		);
 	}
