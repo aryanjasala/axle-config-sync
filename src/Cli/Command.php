@@ -534,6 +534,12 @@ final class Command {
 		foreach ( $result['refused'] as $id => $reason ) {
 			\WP_CLI::warning( $id . ': ' . $reason );
 		}
+		// Asking for an item by name and not getting its file fails the command. With --all, an item
+		// that never syncs is expected, so only writing nothing at all does.
+		if ( $result['refused'] && ( ! $all || ! $result['written'] ) ) {
+			\WP_CLI::error( sprintf( 'Wrote %d file(s) to %s. %d item(s) were not exported.', count( $result['written'] ), $result['directory'], count( $result['refused'] ) ) );
+			return;
+		}
 		\WP_CLI::success( sprintf( 'Wrote %d file(s) to %s.', count( $result['written'] ), $result['directory'] ) );
 	}
 
