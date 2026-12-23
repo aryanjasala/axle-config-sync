@@ -35,7 +35,7 @@ Where it lives:
 - `define( 'AXLE_CONFIG_SYNC_DIR', '/srv/repo/config' );` in wp-config.php moves it, ideally outside the web root.
 - `axle_config_sync_directory` filters the path. On multisite each site gets `sites/<blog_id>/` (`axle_config_sync_site_directory`).
 
-nginx ignores `.htaccess`. The screen and Site Health request a probe file (`reachability-check.json`, the same type as the real files) over HTTP, cache the answer for an hour, and show the result:
+nginx ignores `.htaccess`. An export (screen, WP-CLI, REST) is refused while the probe says the directory is served, so values are never written to a public URL; `axle_config_sync_refuse_when_served` turns that off. The screen and Site Health request a probe file (`reachability-check.json`, the same type as the real files) over HTTP, cache the answer for an hour, and show the result:
 
 | Result | Screen | Site Health |
 | --- | --- | --- |
@@ -244,6 +244,7 @@ Options only: theme mods, widgets, menus, navigation and roles are not locked, a
 | `axle_config_sync_lock_managed` | `bool $managed, string $option` | true when the option is tracked and has a file |
 | `axle_config_sync_lock_option_capability` | `string $capability, string $option` | `manage_options` |
 | `axle_config_sync_lock_override_minutes` | `int $minutes` | 30 (5 to 1440) |
+| `axle_config_sync_refuse_when_served` | `bool $refuse` | true: an export is refused while the web server hands out the config directory |
 | `axle_config_sync_allow_wildcard` | `bool $allowed` | false, or true when `AXLE_CONFIG_SYNC_ALLOW_WILDCARD` is true: a bare `*` or a pattern with fewer than 3 fixed characters is ignored otherwise |
 | `axle_config_sync_lock_context` | `bool $is_save, string $option` | true on the core settings screens, a REST settings save and a Customizer save |
 | `axle_config_sync_pattern_limit` | `int $limit` | 5000 (500 to 50000): options one `prefix_*` pattern may track |

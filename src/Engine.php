@@ -652,6 +652,10 @@ final class Engine {
 			return new \WP_Error( 'axle_config_sync_not_writable', Messages::get( 'not_writable', $this->directory->path() ), array( 'status' => 500 ) );
 		}
 
+		if ( $this->served() ) {
+			return new \WP_Error( 'axle_config_sync_served', Messages::get( 'directory_served', $this->directory->nginx_rule() ), array( 'status' => 500 ) );
+		}
+
 		$written = array();
 		$refused = array();
 		$owners  = array();
@@ -1040,6 +1044,23 @@ final class Engine {
 	}
 
 	/**
+	 * Whether the config directory is handed out over HTTP, so writing values
+	 * into it would publish them.
+	 *
+	 * @return bool
+	 */
+	private function served(): bool {
+		/**
+		 * Filters whether an export is refused while the web server hands out the
+		 * config directory. Turn it off only when the check cannot work on this
+		 * host and you have protected the directory another way.
+		 *
+		 * @param bool $refuse Default true.
+		 */
+		return (bool) apply_filters( 'axle_config_sync_refuse_when_served', true ) && $this->directory->is_served();
+	}
+
+	/**
 	 * Export into the current directory.
 	 *
 	 * @param string[]|null $ids          Item IDs, or null for all on the site.
@@ -1049,6 +1070,10 @@ final class Engine {
 	private function export_to_directory( ?array $ids, bool $update_state ) {
 		if ( ! $this->directory->ensure() ) {
 			return new \WP_Error( 'axle_config_sync_not_writable', Messages::get( 'not_writable', $this->directory->path() ), array( 'status' => 500 ) );
+		}
+
+		if ( $update_state && $this->served() ) {
+			return new \WP_Error( 'axle_config_sync_served', Messages::get( 'directory_served', $this->directory->nginx_rule() ), array( 'status' => 500 ) );
 		}
 
 		if ( null === $ids ) {
