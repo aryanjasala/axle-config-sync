@@ -531,11 +531,12 @@ final class Lock implements Service {
 	 * @return int|\WP_Error When it ends (Unix time), or why not.
 	 */
 	public function grant( string $name ) {
-		if ( ! $this->is_managed( $name ) ) {
-			return new \WP_Error( 'axle_config_sync_not_managed', Messages::get( 'lock_not_managed', $name ), array( 'status' => 404 ) );
-		}
+		// Capability first, so a person without it learns nothing about which options are managed.
 		if ( ! current_user_can( $this->capability_for( $name ) ) ) {
 			return new \WP_Error( 'axle_config_sync_lock_forbidden', Messages::get( 'lock_forbidden' ), array( 'status' => 403 ) );
+		}
+		if ( ! $this->is_managed( $name ) ) {
+			return new \WP_Error( 'axle_config_sync_not_managed', Messages::get( 'lock_not_managed', $name ), array( 'status' => 404 ) );
 		}
 		if ( $this->frozen() ) {
 			return new \WP_Error( 'axle_config_sync_frozen', Messages::get( 'lock_frozen' ), array( 'status' => 423 ) );
