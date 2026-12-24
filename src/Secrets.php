@@ -95,6 +95,11 @@ final class Secrets {
 			return false;
 		}
 
+		if ( 0 === strpos( $id, 'woo-tax/' ) ) {
+			// Places, names and percentages.
+			return false;
+		}
+
 		if ( 0 === strpos( $id, 'woo-shipping/' ) ) {
 			// Only a method's settings can hold a key. The zone's name is not part of the path,
 			// or a zone called "Key West" would hide everything in it.

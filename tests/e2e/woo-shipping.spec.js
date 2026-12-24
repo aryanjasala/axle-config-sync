@@ -3,6 +3,7 @@
 // are applied to it. The outcome is what a cart costs, not what the tables hold.
 const { test, expect, wp, wpEval } = require( './utils' );
 const { installFixture, removeFixture, resetSync, readFile, allFileText } = require( './seed' );
+const { installWooCommerce } = require( './woo' );
 
 const SCREEN = '/wp-admin/options-general.php?page=axle-config-sync';
 const SHOP = 'require_once WP_PLUGIN_DIR . "/axle-config-sync/tests/e2e/fixtures/woo-shop.php";';
@@ -11,22 +12,12 @@ const ITEMS = [ '_other', 'california', 'class.heavy', 'europe', 'india' ].map( 
 /** Runs fixture PHP as the admin and returns what it returns. */
 const shop = ( call ) => JSON.parse( wpEval( `wp_set_current_user( 1 ); ${ SHOP } echo wp_json_encode( ${ call } );` ) );
 
-/** The WooCommerce release that still supports the WordPress of this leg. */
-function wooVersion() {
-	const [ major, minor ] = wp( 'core', 'version' ).split( '.' ).map( Number );
-	if ( major === 6 ) {
-		return minor < 8 ? '9.6.3' : '10.4.3';
-	}
-	return '11.4.1';
-}
-
 test.describe( 'WooCommerce shipping', () => {
 	test.beforeAll( () => {
 		test.setTimeout( 240_000 );
 		installFixture();
 		resetSync();
-		wp( 'plugin', 'install', 'woocommerce', `--version=${ wooVersion() }`, '--force', '--activate' );
-		wp( 'transient', 'delete', '_wc_activation_redirect' );
+		installWooCommerce();
 		wp( 'option', 'update', 'axle_config_sync_settings', '{"rules":{"providers":{"woo-shipping":true}}}', '--format=json' );
 		shop( 'acs_woo_wipe()' );
 	} );

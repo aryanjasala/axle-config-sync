@@ -18,6 +18,7 @@ One JSON file per item, meant to be committed to git:
 | `woo-shipping/<zone>.json` | A WooCommerce shipping zone: name, priority, locations and methods |
 | `woo-shipping/class.<slug>.json` | A shipping class |
 | `woo-shipping/_other.json` | The methods for locations no zone covers |
+| `woo-tax/<class>.json` | The WooCommerce tax rates of one class, `standard` included, in order |
 | `env/<environment>.json` | Values for one environment only |
 
 Each item file:
@@ -204,6 +205,20 @@ Off until you turn on **WooCommerce shipping** on the Track tab. Needs WooCommer
 
 Not synced: payment gateways, products, and the rate tables of other shipping plugins.
 
+## WooCommerce tax
+
+Off until you turn on **WooCommerce tax** on the Track tab. Needs WooCommerce, and the `manage_woocommerce` capability on top of the plugin's own to apply or undo.
+
+- One file per tax class. A rate holds country, state, postcodes, cities, rate, name, priority, compound and whether it applies to shipping. No rate ID goes into a file.
+- Rates are matched by country, state, name and priority, with the same postcodes and cities first. A match is updated in place, so its ID stays. The others are added or removed.
+- A class that the site lacks is created before its rates. A class name already used by a different slug blocks the item. Classes are not renamed or deleted by an apply, except that Undo removes a class the apply created.
+- A class is applied whole or not at all. A rate that is not a plain number (`18,5`), is above 999, has an unknown country or has no name blocks it.
+- A class with more than 2,000 rates is listed as too large to sync (`axle_config_sync_woo_tax_limit`).
+- Without WooCommerce the files are kept, shown as blocked, and nothing is deleted.
+- Undo puts the old rates back. A rate that the apply removed comes back with a new ID.
+
+Tax settings such as "prices include tax" are ordinary options: track them if you want them.
+
 ## Lint the config folder
 
 `wp axle-config-sync lint` reads the files in the config folder (or `--dir=<folder>`, such as a git checkout) and fails with exit code 1 when one of them holds:
@@ -254,10 +269,11 @@ These need "I have read this" on the screen, `--allow-dangerous` on the CLI, or 
 - `blog_public` going from 1 to 0 on production
 - a role gaining `manage_options`, `promote_users`, `edit_users`, `unfiltered_html`, `activate_plugins` or `install_plugins`, or a role being removed
 - any change to a WooCommerce shipping zone, or to the methods for locations no zone covers
+- any change to WooCommerce tax rates
 
 ## Apply and undo
 
-Apply order: roles, options, theme mods, menus, navigation, widgets, WooCommerce shipping with classes before zones (`axle_config_sync_apply_order`), so menu references resolve before widgets point at them. Values are written through `update_option`, `set_theme_mod`, `wp_update_nav_menu_item`, `wp_insert_post` and `WP_Roles`, so sanitize callbacks and plugin hooks run.
+Apply order: roles, options, theme mods, menus, navigation, widgets, WooCommerce shipping with classes before zones, WooCommerce tax (`axle_config_sync_apply_order`), so menu references resolve before widgets point at them. Values are written through `update_option`, `set_theme_mod`, `wp_update_nav_menu_item`, `wp_insert_post` and `WP_Roles`, so sanitize callbacks and plugin hooks run.
 
 Each apply stores a change set (table `{prefix}axle_config_sync_changesets`) with every item's value before and after. If a write throws, the items already written are restored and the change set is marked rolled back. When an item cannot be restored either, the error names it and the change set that keeps its earlier value, instead of passing over it. An undo that fails halfway puts back what it already wrote, so the site is not left half undone. Undo restores the before values only when nothing changed since; otherwise it lists the items and "Undo anyway" (`--force`) overwrites them. Undo is a change set too. Change sets are kept 30 days or 50 sets.
 
@@ -353,8 +369,9 @@ Options only: theme mods, widgets, menus, navigation and roles are not locked, a
 | `axle_config_sync_is_dangerous` | `bool $dangerous, string $id, mixed $before, mixed $after` | |
 | `axle_config_sync_export_value` | `mixed $value, string $id, mixed $live` | portable value |
 | `axle_config_sync_apply_value` | `mixed $value, string $id, mixed $live` | resolved value |
-| `axle_config_sync_apply_order` | `string[] $providers` | roles, options, theme-mods, menus, navigation, widgets, woo-shipping |
+| `axle_config_sync_apply_order` | `string[] $providers` | roles, options, theme-mods, menus, navigation, widgets, woo-shipping, woo-tax |
 | `axle_config_sync_woo_capability` | `string $capability` | manage_woocommerce |
+| `axle_config_sync_woo_tax_limit` | `int $limit` | 2000; kept between 1 and 20000 |
 | `axle_config_sync_woo_shipping_method_settings` | `array $settings, string $type, int $zone_id, string $direction` | the settings; `$direction` is `read` or `write`, so an extension can swap its own IDs |
 | `axle_config_sync_apply_batch_size` | `int $size` | 200 (1 to 1000) |
 | `axle_config_sync_retention_days` | `int $days` | 30 (1 to 3650) |
@@ -520,5 +537,5 @@ The privacy exporter lists a user's change sets, drift records and "Change it he
 - The lock for theme mods, widgets, menus, navigation and roles (options only for now).
 - The active plugins list.
 - Content, templates, template parts and global styles (Block Theme Ops).
-- Settings in custom tables (WooCommerce tax rates, form plugins), which third-party providers can add.
+- Settings in custom tables (form plugins, table rate shipping), which third-party providers can add.
 - Menus with thousands of items are written in one request, not in batches.
