@@ -584,7 +584,19 @@ final class Command {
 			return;
 		}
 
-		$ids     = $all ? $this->engine->applicable_ids() : array_map( 'strval', $args );
+		$ids = $all ? $this->engine->applicable_ids() : array_map( 'strval', $args );
+		if ( ! $all ) {
+			$unknown = array_filter(
+				$ids,
+				function ( string $id ): bool {
+					return null === $this->engine->row( $this->engine->normalize_id( $id ) );
+				}
+			);
+			if ( $unknown ) {
+				\WP_CLI::error( sprintf( 'Unknown or untracked item: %s. Nothing was applied.', implode( ', ', $unknown ) ) );
+				return;
+			}
+		}
 		$options = array(
 			'allow_dangerous' => (bool) \WP_CLI\Utils\get_flag_value( $assoc_args, 'allow-dangerous', false ),
 			'force'           => (bool) \WP_CLI\Utils\get_flag_value( $assoc_args, 'force', false ),
