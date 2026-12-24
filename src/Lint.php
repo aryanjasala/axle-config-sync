@@ -21,6 +21,7 @@ final class Lint {
 	public const SECRET   = 'secret';
 	public const HOME_URL = 'home_url';
 	public const ROLE     = 'role_caps';
+	public const CLASSES  = 'woo_class';
 
 	/**
 	 * Every rule.
@@ -28,7 +29,7 @@ final class Lint {
 	 * @return string[]
 	 */
 	public static function rules(): array {
-		return array( self::SECRET, self::HOME_URL, self::ROLE );
+		return array( self::SECRET, self::HOME_URL, self::ROLE, self::CLASSES );
 	}
 
 	/**
@@ -100,6 +101,9 @@ final class Lint {
 
 			if ( in_array( self::ROLE, $rules, true ) ) {
 				$found = array_merge( $found, self::role_in( $relative, $data ) );
+			}
+			if ( in_array( self::CLASSES, $rules, true ) && 0 === strpos( $relative, 'woo-shipping/' ) ) {
+				$found = array_merge( $found, self::classes_in( $relative, $data, $files ) );
 			}
 		}
 
@@ -231,6 +235,29 @@ final class Lint {
 
 		if ( 'options/default_role.json' === $relative && in_array( $data['value'] ?? null, array( 'administrator', 'super_admin' ), true ) ) {
 			$found[] = self::finding( $relative, self::ROLE, '/', 'New users would sign up as an administrator.' );
+		}
+
+		return $found;
+	}
+
+	/**
+	 * Class costs for a shipping class that has no file, so a shop without the
+	 * class cannot take the zone.
+	 *
+	 * @param string                $relative File.
+	 * @param array                 $data     Decoded file.
+	 * @param array<string, string> $files    Every file.
+	 * @return array[]
+	 */
+	private static function classes_in( string $relative, array $data, array $files ): array {
+		$found = array();
+		foreach ( (array) ( $data['value']['methods'] ?? array() ) as $method => $entry ) {
+			foreach ( array_keys( (array) ( $entry['settings'] ?? array() ) ) as $key ) {
+				$slug = 0 === strpos( (string) $key, 'class_cost:' ) ? substr( (string) $key, 11 ) : '';
+				if ( '' !== $slug && ! isset( $files[ 'woo-shipping/class.' . $slug . '.json' ] ) ) {
+					$found[] = self::finding( $relative, self::CLASSES, '/methods/' . $method . '/settings/' . $key, sprintf( 'Shipping class %s has no file. Export it too.', $slug ) );
+				}
+			}
 		}
 
 		return $found;

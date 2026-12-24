@@ -28,6 +28,11 @@ Part of Axle by AryanX, a family of plugins for running WordPress sites safely.
 * **Classic menus** with their items, order, parents and locations.
 * **Block navigation** menus (`wp_navigation`).
 * **Roles** and their capabilities.
+* **WooCommerce shipping**: zones, locations, methods and shipping classes. Off until you turn it on.
+
+= WooCommerce shipping =
+
+Set shipping up on staging, commit the files, apply them on the live shop. No ID goes into a file: zones are matched by name, methods by type and position, class costs by class slug. Methods that match are updated in place, so open carts and other plugins still find them. The preview shows each change, such as "Europe: flat rate 5.00 to 6.00, free shipping added", every change needs the danger confirmation, and Undo puts the old zones back.
 
 Templates, template parts and global styles belong in the theme; Block Theme Ops exports those.
 

@@ -14,6 +14,8 @@ use AryanX\Axle\ConfigSync\Providers\Provider;
 use AryanX\Axle\ConfigSync\Providers\Roles;
 use AryanX\Axle\ConfigSync\Providers\ThemeMods;
 use AryanX\Axle\ConfigSync\Providers\Widgets;
+use AryanX\Axle\ConfigSync\Providers\WooShipping;
+use AryanX\Axle\ConfigSync\Woo\WooCommerceShipping;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -23,6 +25,11 @@ defined( 'ABSPATH' ) || exit;
 final class Registry {
 
 	public const DEFAULT_PROVIDERS = array( 'options', 'theme-mods', 'widgets', 'menus', 'navigation', 'roles' );
+
+	/**
+	 * Providers that stay off until someone picks them.
+	 */
+	public const OPTIONAL_PROVIDERS = array( 'woo-shipping' );
 
 	/**
 	 * Tracking rules.
@@ -65,6 +72,11 @@ final class Registry {
 			'navigation' => new Navigation(),
 			'roles'      => new Roles(),
 		);
+
+		$shipping = new WooShipping( new WooCommerceShipping(), new Directory() );
+		add_action( 'axle_config_sync_exported', array( $shipping, 'remember' ), 10, 0 );
+		add_action( 'axle_config_sync_apply_finished', array( $shipping, 'remember' ), 10, 0 );
+		$defaults['woo-shipping'] = $shipping;
 
 		/**
 		 * Filters the providers, by name. Add a class that implements
@@ -140,7 +152,7 @@ final class Registry {
 	 * @return string[]
 	 */
 	public static function order(): array {
-		$default = array( 'roles', 'options', 'theme-mods', 'menus', 'navigation', 'widgets' );
+		$default = array( 'roles', 'options', 'theme-mods', 'menus', 'navigation', 'widgets', 'woo-shipping' );
 
 		/**
 		 * Filters the order providers are applied in, by name. Providers not
@@ -165,7 +177,9 @@ final class Registry {
 		$rank  = function ( string $id ) use ( $order ): array {
 			$provider = $this->for_item( $id );
 			$name     = $provider ? $provider->name() : '';
-			return array( $order[ $name ] ?? 999, Providers\Menus::LOCATIONS === $id ? 1 : 0, $id );
+			// Menu locations point at menus; shipping zones point at shipping classes.
+			$later = Providers\Menus::LOCATIONS === $id || ( 'woo-shipping' === $name && ! WooShipping::is_class( substr( $id, 13 ) ) );
+			return array( $order[ $name ] ?? 999, $later ? 1 : 0, $id );
 		};
 
 		usort(

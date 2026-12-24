@@ -66,7 +66,7 @@ final class Command {
 	 * ## OPTIONS
 	 *
 	 * [--provider=<provider>]
-	 * : Only this provider: options, theme-mods, widgets, menus, navigation or roles.
+	 * : Only this provider: options, theme-mods, widgets, menus, navigation, roles or woo-shipping.
 	 *
 	 * [--state=<state>]
 	 * : Only this state: in_sync, changed_in_files, changed_on_site, conflict, only_in_files, only_on_site or blocked.
@@ -408,7 +408,7 @@ final class Command {
 	 * ## OPTIONS
 	 *
 	 * [<provider>]
-	 * : options, theme-mods, widgets, menus, navigation or roles.
+	 * : options, theme-mods, widgets, menus, navigation, roles or woo-shipping.
 	 *
 	 * [<state>]
 	 * : on or off.
