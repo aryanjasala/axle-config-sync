@@ -95,6 +95,26 @@ final class Secrets {
 			return false;
 		}
 
+		if ( 0 === strpos( $id, 'woo-tax/' ) ) {
+			// Places, names and percentages.
+			return false;
+		}
+
+		if ( 0 === strpos( $id, 'woo-shipping/' ) ) {
+			// Only a method's settings can hold a key. The zone's name is not part of the path,
+			// or a zone called "Key West" would hide everything in it.
+			if ( ! preg_match( '#^/methods/[^/]+/settings(/.+)$#', $pointer, $match ) ) {
+				return false;
+			}
+			$id      = 'woo-shipping';
+			$pointer = $match[1];
+			// What carriers ask for beyond a key. The word ends the name, so "shipping_type" is not a PIN.
+			$credential = '#[/_-](?:user_?(?:id|name)|(?:account|meter|shipper|merchant|client)(?:_?(?:number|no|id))?|login|pin)$#i';
+			if ( preg_match( $credential, $pointer ) && self::looks_like_any_secret( $value ) ) {
+				return true;
+			}
+		}
+
 		return ( self::key_matches( $id, $pointer ) && self::looks_like_key_value( $value ) )
 			|| ( self::key_matches( $id, $pointer, true ) && self::looks_like_any_secret( $value ) )
 			|| self::looks_random( $value );

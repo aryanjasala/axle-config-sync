@@ -1,6 +1,6 @@
 <?php
 /**
- * Lints a config folder without WordPress: php bin/lint.php <folder> [--rules=secret,home_url,role_caps] [--host=example.com] [--format=text|json]
+ * Lints a config folder without WordPress: php bin/lint.php <folder> [--rules=secret,home_url,role_caps,woo_class] [--host=example.com] [--format=text|json]
  *
  * Exit code 0 when clean, 1 when something is found, 2 on a usage error. For
  * CI and git hooks on a machine with PHP and a checkout of the plugin, but no
@@ -65,7 +65,7 @@ foreach ( array_slice( $argv, 1 ) as $arg ) {
 }
 
 if ( '' === $dir || ! is_dir( $dir ) ) {
-	fwrite( STDERR, "Usage: php bin/lint.php <config folder> [--rules=secret,home_url,role_caps] [--host=example.com] [--format=text|json]\n" );
+	fwrite( STDERR, "Usage: php bin/lint.php <config folder> [--rules=secret,home_url,role_caps,woo_class] [--host=example.com] [--format=text|json]\n" );
 	exit( 2 );
 }
 

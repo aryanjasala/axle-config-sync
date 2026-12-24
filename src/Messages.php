@@ -106,6 +106,27 @@ final class Messages {
 			'pattern_capped'     => __( 'The pattern "%1$s" matches more than %2$d options, so only the first %2$d are tracked. Narrow it, or raise the limit with the axle_config_sync_pattern_limit filter.', 'axle-config-sync' ),
 			'never_sync'         => __( 'This item is never synced.', 'axle-config-sync' ),
 			'bad_file'           => __( 'The file is not valid JSON for this plugin.', 'axle-config-sync' ),
+			'woo_inactive'       => __( 'WooCommerce is not active on this site. The file is kept.', 'axle-config-sync' ),
+			/* translators: %s: capability. */
+			'woo_capability'     => __( 'Changing shipping and tax needs the %s capability.', 'axle-config-sync' ),
+			'woo_bad_value'      => __( 'The file is missing part of this setting, or has it in the wrong shape, so none of it is applied.', 'axle-config-sync' ),
+			/* translators: %s: shipping method type. */
+			'woo_method_missing' => __( 'Needs the shipping method %s. Activate the plugin that adds it.', 'axle-config-sync' ),
+			/* translators: %s: shipping class slug. */
+			'woo_class_missing'  => __( 'Needs the shipping class %s, so apply the file of that class with this one.', 'axle-config-sync' ),
+			/* translators: 1: shipping method type, 2: setting, 3: why. */
+			'woo_bad_setting'    => __( 'The shipping method %1$s refuses the setting %2$s: %3$s', 'axle-config-sync' ),
+			/* translators: 1: zone name, 2: location codes. */
+			'woo_zone_overlap'   => __( 'The zone %1$s is only on this site and also covers %2$s. Check which one customers get.', 'axle-config-sync' ),
+			/* translators: 1: number of rates, 2: limit. */
+			'woo_tax_large'      => __( 'Too large to sync: %1$d tax rates, and the limit is %2$d. Tables this size usually come from a tax service.', 'axle-config-sync' ),
+			/* translators: %d: position of the rate in the file. */
+			'woo_bad_rate'       => __( 'Rate number %d in the file is not a complete, valid tax rate, so none of this class is applied.', 'axle-config-sync' ),
+			/* translators: 1: name on this site, 2: name in the file. */
+			'woo_class_name'     => __( 'The tax class keeps its name %1$s. WooCommerce cannot rename it to %2$s.', 'axle-config-sync' ),
+			/* translators: 1: class name, 2: slug in the file. */
+			'woo_class_taken'    => __( 'Another tax class here is already called %1$s, so %2$s cannot be created.', 'axle-config-sync' ),
+			'dangerous_prices'   => __( 'This changes what customers pay at checkout.', 'axle-config-sync' ),
 			/* translators: %s: option name. */
 			'locked'             => __( '%s is managed in git on production, so this change was not saved. Change the file and deploy it, or choose "Change it here anyway".', 'axle-config-sync' ),
 			/* translators: %s: option name. */

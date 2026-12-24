@@ -21,6 +21,7 @@ function axle_config_sync_uninstall_site(): void {
 	delete_option( 'axle_config_sync_drift_actors' );
 	delete_option( 'axle_config_sync_settings' );
 	delete_option( 'axle_config_sync_state' );
+	delete_option( 'axle_config_sync_woo_zones' );
 	delete_option( 'axle_config_sync_db_version' );
 	delete_option( 'axle_config_sync_check' );
 	delete_option( 'axle_config_sync_check_last' );
@@ -62,4 +63,10 @@ if ( is_multisite() ) {
 	} while ( $axle_config_sync_sites );
 } else {
 	axle_config_sync_uninstall_site();
+}
+
+// Tables of sites deleted while the plugin was not loaded.
+if ( is_multisite() ) {
+	require_once __DIR__ . '/src/SiteTables.php';
+	\AryanX\Axle\ConfigSync\SiteTables::drop_orphaned();
 }

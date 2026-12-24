@@ -33,19 +33,21 @@ Settings live in the database, not in files. Moving them from staging to product
 
 ## Features
 
-- Six providers: core settings screens and tracked plugin options, theme mods, widgets per sidebar, classic menus with locations, block navigation, and roles
-- Three-way status: in sync, changed in files, changed on site, conflict, only in files, only on site, or blocked, so you know which side moved
-- Portable references: pages, terms, media and menus travel as paths and slugs and resolve to the right IDs on the target. A missing page blocks the item with a plain message
-- URL placeholders: the site URL becomes `{{home_url}}` and expands to the target's URL. Never a find and replace on serialized data
-- Secrets stay out of git: keys and tokens are written as `{"$secret":"NAME"}` and resolve from `AXLE_SECRET_NAME`. `secrets check` fails CI when one is committed by hand
-- Per-environment values in `env/<environment>.json`, picked by `AXLE_CONFIG_SYNC_ENV` or `wp_get_environment_type()`
-- Preview and consent: before and after for every item; dangerous changes (default role, roles gaining admin capabilities, admin email, permalinks) need an explicit confirmation or `--allow-dangerous`
-- Drift watch: a daily check tells you the same day when someone changes a tracked setting on the live site, with who and what (secrets masked), by admin notice, Site Health, and email or webhook when you turn them on. Keep the live value in the files, or put the files back with a preview and undo
-- Change sets and undo: every apply is stored, rolled back on failure, and undoable. Undo checks nothing changed since, and is undoable too
-- Safe files: nothing from a file is ever unserialized, and the screen and Site Health check the folder is not served over HTTP
-- WP-CLI for deploys (`git pull && wp axle-config-sync apply --all --yes`), abilities for agents, REST routes, Site Health, privacy export and erase
-- Import from WP-CFM: bring your bundles over in one step, with a preview that maps each item and says why one cannot be mapped. Nothing is applied to the site and WP-CFM's files are left alone
-- Managed in git, locked on production: a setting that has a file says "Managed in git" on its own settings screen, in the Customizer and in the site title block, and a save is refused unless someone with the right capability chooses "Change it here anyway" (time-limited, logged, and kept out of drift until the next deploy). WP-CLI, deploys and Config Sync's own apply are never blocked
+- **Six providers**: core settings screens and tracked plugin options, theme mods, widgets per sidebar, classic menus with locations, block navigation, and roles
+- **WooCommerce shipping**: zones, their locations and methods, and shipping classes, off until you turn them on on the Track tab. Methods are matched by type and position and updated in place, class costs travel by class slug, and every change needs the danger confirmation because it changes what customers pay
+- **WooCommerce tax rates**: one file per tax class with every rate, postcodes and cities included, off until you turn them on on the Track tab. Missing classes are created, matching rates are updated in place, and every change needs the danger confirmation
+- **Three-way status**: in sync, changed in files, changed on site, conflict, only in files, only on site, or blocked, so you know which side moved
+- **Portable references**: pages, terms, media and menus travel as paths and slugs and resolve to the right IDs on the target. A missing page blocks the item with a plain message
+- **URL placeholders**: the site URL becomes `{{home_url}}` and expands to the target's URL. Never a find and replace on serialized data
+- **Secrets stay out of git**: keys and tokens are written as `{"$secret":"NAME"}` and resolve from `AXLE_SECRET_NAME`. `secrets check` fails CI when one is committed by hand
+- **Per-environment values** in `env/<environment>.json`, picked by `AXLE_CONFIG_SYNC_ENV` or `wp_get_environment_type()`
+- **Preview and consent**: before and after for every item; dangerous changes (default role, roles gaining admin capabilities, admin email, permalinks) need an explicit confirmation or `--allow-dangerous`
+- **Drift watch**: a daily check tells you the same day when someone changes a tracked setting on the live site, with who and what (secrets masked), by admin notice, Site Health, and email or webhook when you turn them on. Keep the live value in the files, or put the files back with a preview and undo
+- **Change sets and undo**: every apply is stored, rolled back on failure, and undoable. Undo checks nothing changed since, and is undoable too
+- **Safe files**: nothing from a file is ever unserialized, and the screen and Site Health check the folder is not served over HTTP
+- **WP-CLI** for deploys (`git pull && wp axle-config-sync apply --all --yes`), abilities for agents, REST routes, Site Health, privacy export and erase
+- **Import from WP-CFM**: bring your bundles over in one step, with a preview that maps each item and says why one cannot be mapped. Nothing is applied to the site and WP-CFM's files are left alone
+- **Managed in git, locked on production**: a setting that has a file says "Managed in git" on its own settings screen, in the Customizer and in the site title block, and a save is refused unless someone with the right capability chooses "Change it here anyway" (time-limited, logged, and kept out of drift until the next deploy). WP-CLI, deploys and Config Sync's own apply are never blocked
 
 ## Install
 
@@ -157,6 +159,7 @@ src/
 ├── Import/WpCfm.php      the WP-CFM import
 ├── Schema.php            the table and the daily purge
 ├── Registry.php          providers and apply order
+├── Woo/                  the calls into WooCommerce
 ├── Providers/            options, theme mods, widgets, menus, navigation, roles
 ├── Privacy.php           export, erase and policy text
 ├── Abilities.php         abilities for agents
@@ -179,7 +182,7 @@ Small plugins that each fill one gap in WordPress, all free with no pro version.
 | | Plugin | What it does |
 | --- | --- | --- |
 | <img src="https://raw.githubusercontent.com/aryanjasala/axle-page-template-usage/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Axle Page Template Usage](https://github.com/aryanjasala/axle-page-template-usage) | See which template every page uses, and fix the pages on a missing template |
-| <img src="https://raw.githubusercontent.com/aryanjasala/axle-staging-guard/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Axle Staging Guard](https://github.com/aryanjasala/axle-staging-guard) | Stops staging copies from emailing real people, calling live APIs or getting indexed |
+| <img src="https://raw.githubusercontent.com/aryanjasala/axle-staging-guard/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Axle Staging Guard](https://github.com/aryanjasala/axle-staging-guard) | Stops staging copies from emailing real people or getting indexed, and can block live API calls |
 | <img src="https://raw.githubusercontent.com/aryanjasala/axle-category-tag-trash/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Axle Category & Tag Trash](https://github.com/aryanjasala/axle-category-tag-trash) | A trash for categories, tags and custom terms, with undo and full restore |
 | <img src="https://raw.githubusercontent.com/aryanjasala/axle-read-only-mode/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Axle Read-Only Mode](https://github.com/aryanjasala/axle-read-only-mode) | Read-only mode for WordPress during migrations and deploys |
 | <img src="https://raw.githubusercontent.com/aryanjasala/axle-block-restore/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Axle Block Restore](https://github.com/aryanjasala/axle-block-restore) | Restore a single block from an old revision, not the whole post |
@@ -190,13 +193,13 @@ Small plugins that each fill one gap in WordPress, all free with no pro version.
 | <img src="https://raw.githubusercontent.com/aryanjasala/axle-license-tracker/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Axle License Tracker](https://github.com/aryanjasala/axle-license-tracker) | See which premium plugins are licensed, which lapsed and stopped getting updates, and what renews when |
 | <img src="https://raw.githubusercontent.com/aryanjasala/axle-review/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Axle Review](https://github.com/aryanjasala/axle-review) | Share drafts through private links, collect outside feedback as block Notes, and know when an approval is out of date |
 | <img src="https://raw.githubusercontent.com/aryanjasala/axle-runtime-doctor/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Axle Runtime Doctor](https://github.com/aryanjasala/axle-runtime-doctor) | Check OPcache coverage, the object cache, PHP support and limits, cron and more, with the fix for your host |
+| <img src="https://raw.githubusercontent.com/aryanjasala/axle-sessions/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Axle Sessions](https://github.com/aryanjasala/axle-sessions) | See every device signed in, sign out one, and limit sessions per role |
 | <img src="https://raw.githubusercontent.com/aryanjasala/axle-smoke-test/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Axle Smoke Test](https://github.com/aryanjasala/axle-smoke-test) | Check key pages after every update or deploy, see what broke and roll it back |
-| <img src="https://raw.githubusercontent.com/aryanjasala/axle-trash/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Axle Trash](https://github.com/aryanjasala/axle-trash) | Everything WordPress deletes for good goes to a trash first, and comes back with its original ID |
+| <img src="https://raw.githubusercontent.com/aryanjasala/axle-trash/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Axle Trash](https://github.com/aryanjasala/axle-trash) | Templates, patterns, navigation menus, fonts and deleted users go to a trash first, with their original ID |
 | <img src="https://raw.githubusercontent.com/aryanjasala/block-doctor/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Block Doctor](https://github.com/aryanjasala/block-doctor) | Scan the site for broken blocks and fix them in bulk, with undo. See which posts use each block before you switch a plugin off |
 | <img src="https://raw.githubusercontent.com/aryanjasala/block-theme-ops/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Block Theme Ops](https://github.com/aryanjasala/block-theme-ops) | Find Site Editor changes that override your theme files, merge a theme update into them, reset them, send them to Git, move them to another site or lock them |
 | <img src="https://raw.githubusercontent.com/aryanjasala/role-right-sizer/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Role Right-Sizer](https://github.com/aryanjasala/role-right-sizer) | Recommends the smallest role each user needs, from what they actually do |
 | <img src="https://raw.githubusercontent.com/aryanjasala/update-rehearsal/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Update Rehearsal](https://github.com/aryanjasala/update-rehearsal) | Try plugin, theme, core and PHP updates, a new plugin, or life without one, on a disposable copy of your site in WordPress Playground first |
-| <img src="https://raw.githubusercontent.com/aryanjasala/axle-sessions/main/.wordpress-org/icon-128x128.png" alt="" width="32"> | [Axle Sessions](https://github.com/aryanjasala/axle-sessions) | See every device signed in, sign out one, and limit sessions per role |
 
 ## License
 

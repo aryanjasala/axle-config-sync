@@ -169,6 +169,11 @@ final class Options extends Base {
 	 * @return bool
 	 */
 	public static function allowed( string $name ): bool {
+		// A shipping method's settings go into its zone's file; the ID in the name means nothing elsewhere.
+		if ( preg_match( '/^woocommerce_.+_[0-9]+_settings$/', $name ) ) {
+			return false;
+		}
+
 		return '' !== $name && ! Rules::matches_any( $name, self::never_sync() ) && ! Rules::matches_any( $name, self::OTHER_PROVIDERS );
 	}
 
