@@ -47,7 +47,7 @@ final class LintCommand {
 	 * : Check this folder, such as a git checkout, instead of the config directory.
 	 *
 	 * [--rules=<rules>]
-	 * : Comma separated: secret, home_url, role_caps. Default all.
+	 * : Comma separated: secret, home_url, role_caps, woo_class. Default all.
 	 *
 	 * [--format=<format>]
 	 * : table, json, csv, yaml or count.
