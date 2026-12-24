@@ -118,6 +118,14 @@ final class Messages {
 			'woo_bad_setting'    => __( 'The shipping method %1$s refuses the setting %2$s: %3$s', 'axle-config-sync' ),
 			/* translators: 1: zone name, 2: location codes. */
 			'woo_zone_overlap'   => __( 'The zone %1$s is only on this site and also covers %2$s. Check which one customers get.', 'axle-config-sync' ),
+			/* translators: 1: number of rates, 2: limit. */
+			'woo_tax_large'      => __( 'Too large to sync: %1$d tax rates, and the limit is %2$d. Tables this size usually come from a tax service.', 'axle-config-sync' ),
+			/* translators: %d: position of the rate in the file. */
+			'woo_bad_rate'       => __( 'Rate number %d in the file is not a complete, valid tax rate, so none of this class is applied.', 'axle-config-sync' ),
+			/* translators: 1: name on this site, 2: name in the file. */
+			'woo_class_name'     => __( 'The tax class keeps its name %1$s. WooCommerce cannot rename it to %2$s.', 'axle-config-sync' ),
+			/* translators: 1: class name, 2: slug in the file. */
+			'woo_class_taken'    => __( 'Another tax class here is already called %1$s, so %2$s cannot be created.', 'axle-config-sync' ),
 			'dangerous_prices'   => __( 'This changes what customers pay at checkout.', 'axle-config-sync' ),
 			/* translators: %s: option name. */
 			'locked'             => __( '%s is managed in git on production, so this change was not saved. Change the file and deploy it, or choose "Change it here anyway".', 'axle-config-sync' ),

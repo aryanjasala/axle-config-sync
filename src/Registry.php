@@ -15,7 +15,9 @@ use AryanX\Axle\ConfigSync\Providers\Roles;
 use AryanX\Axle\ConfigSync\Providers\ThemeMods;
 use AryanX\Axle\ConfigSync\Providers\Widgets;
 use AryanX\Axle\ConfigSync\Providers\WooShipping;
+use AryanX\Axle\ConfigSync\Providers\WooTax;
 use AryanX\Axle\ConfigSync\Woo\WooCommerceShipping;
+use AryanX\Axle\ConfigSync\Woo\WooCommerceTax;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -29,7 +31,7 @@ final class Registry {
 	/**
 	 * Providers that stay off until someone picks them.
 	 */
-	public const OPTIONAL_PROVIDERS = array( 'woo-shipping' );
+	public const OPTIONAL_PROVIDERS = array( 'woo-shipping', 'woo-tax' );
 
 	/**
 	 * Tracking rules.
@@ -77,6 +79,7 @@ final class Registry {
 		add_action( 'axle_config_sync_exported', array( $shipping, 'remember' ), 10, 0 );
 		add_action( 'axle_config_sync_apply_finished', array( $shipping, 'remember' ), 10, 0 );
 		$defaults['woo-shipping'] = $shipping;
+		$defaults['woo-tax']      = new WooTax( new WooCommerceTax() );
 
 		/**
 		 * Filters the providers, by name. Add a class that implements
@@ -152,7 +155,7 @@ final class Registry {
 	 * @return string[]
 	 */
 	public static function order(): array {
-		$default = array( 'roles', 'options', 'theme-mods', 'menus', 'navigation', 'widgets', 'woo-shipping' );
+		$default = array( 'roles', 'options', 'theme-mods', 'menus', 'navigation', 'widgets', 'woo-shipping', 'woo-tax' );
 
 		/**
 		 * Filters the order providers are applied in, by name. Providers not

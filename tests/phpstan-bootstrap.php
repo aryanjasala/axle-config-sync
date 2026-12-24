@@ -42,6 +42,27 @@ if ( ! class_exists( 'WC_Data_Store' ) ) {
 		public static function get_transient_version( string $group, bool $refresh = false ): string {}
 	}
 
+	class WC_Tax {
+		/** @return array<int, object> */
+		public static function get_tax_rate_classes() {}
+		/** @return array<int, object> */
+		public static function get_rates_for_tax_class( string $class ) {}
+		/** @return array{name: string, slug: string}|\WP_Error */
+		public static function create_tax_class( string $name, string $slug = '' ) {}
+		/** @return mixed */
+		public static function delete_tax_class_by( string $field, string $item ) {}
+		public static function format_tax_rate_class( string $class ): string {}
+		/** @param array<string, mixed> $rate */
+		public static function _insert_tax_rate( array $rate ): int {}
+		/** @param array<string, mixed> $rate */
+		public static function _update_tax_rate( int $id, array $rate ): void {}
+		/** @param string[] $postcodes */
+		public static function _update_tax_rate_postcodes( int $id, array $postcodes ): void {}
+		/** @param string[] $cities */
+		public static function _update_tax_rate_cities( int $id, array $cities ): void {}
+		public static function _delete_tax_rate( int $id ): void {}
+	}
+
 	/** @return mixed */
 	function WC() {}
 }
