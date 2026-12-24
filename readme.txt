@@ -4,7 +4,7 @@ Tags: config, deploy, staging, settings, git
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.1
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -204,6 +204,12 @@ The drift webhook is the only call to another server. It is off until you enter 
 The pull request feature is the second call to another server, and it is off until you define a GitHub token in wp-config.php. When you use it, the plugin sends the changed config files (secrets masked), a branch name and a pull request title and description to the GitHub API at api.github.com, using your token. It talks to the one repository you name. GitHub's terms (https://docs.github.com/en/site-policy/github-terms/github-terms-of-service) and privacy statement (https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) apply.
 
 == Changelog ==
+
+= 1.3.0 =
+* Fix: fail when apply is given an item that does not exist
+* Fix: drop a deleted site's tables on multisite
+* New: move WooCommerce tax rates between sites as files
+* New: move WooCommerce shipping between sites as files
 
 = 1.2.1 =
 * Fix: exit with 1 when export leaves out a named item
