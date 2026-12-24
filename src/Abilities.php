@@ -136,7 +136,7 @@ final class Abilities implements Service {
 				'properties'           => array(
 					'provider' => array(
 						'type'        => 'string',
-						'description' => __( 'Only this provider: options, theme-mods, widgets, menus, navigation or roles.', 'axle-config-sync' ),
+						'description' => __( 'Only this provider: options, theme-mods, widgets, menus, navigation, roles or woo-shipping.', 'axle-config-sync' ),
 					),
 					'state'    => array(
 						'type' => 'string',

@@ -106,6 +106,19 @@ final class Messages {
 			'pattern_capped'     => __( 'The pattern "%1$s" matches more than %2$d options, so only the first %2$d are tracked. Narrow it, or raise the limit with the axle_config_sync_pattern_limit filter.', 'axle-config-sync' ),
 			'never_sync'         => __( 'This item is never synced.', 'axle-config-sync' ),
 			'bad_file'           => __( 'The file is not valid JSON for this plugin.', 'axle-config-sync' ),
+			'woo_inactive'       => __( 'WooCommerce is not active on this site. The file is kept.', 'axle-config-sync' ),
+			/* translators: %s: capability. */
+			'woo_capability'     => __( 'Changing shipping and tax needs the %s capability.', 'axle-config-sync' ),
+			'woo_bad_value'      => __( 'The file is missing part of this setting, or has it in the wrong shape, so none of it is applied.', 'axle-config-sync' ),
+			/* translators: %s: shipping method type. */
+			'woo_method_missing' => __( 'Needs the shipping method %s. Activate the plugin that adds it.', 'axle-config-sync' ),
+			/* translators: %s: shipping class slug. */
+			'woo_class_missing'  => __( 'Needs the shipping class %s, so apply the file of that class with this one.', 'axle-config-sync' ),
+			/* translators: 1: shipping method type, 2: setting, 3: why. */
+			'woo_bad_setting'    => __( 'The shipping method %1$s refuses the setting %2$s: %3$s', 'axle-config-sync' ),
+			/* translators: 1: zone name, 2: location codes. */
+			'woo_zone_overlap'   => __( 'The zone %1$s is only on this site and also covers %2$s. Check which one customers get.', 'axle-config-sync' ),
+			'dangerous_prices'   => __( 'This changes what customers pay at checkout.', 'axle-config-sync' ),
 			/* translators: %s: option name. */
 			'locked'             => __( '%s is managed in git on production, so this change was not saved. Change the file and deploy it, or choose "Change it here anyway".', 'axle-config-sync' ),
 			/* translators: %s: option name. */

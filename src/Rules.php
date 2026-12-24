@@ -74,6 +74,9 @@ final class Rules {
 		foreach ( Registry::DEFAULT_PROVIDERS as $name ) {
 			$providers[ $name ] = ! isset( $raw['providers'][ $name ] ) || (bool) $raw['providers'][ $name ];
 		}
+		foreach ( Registry::OPTIONAL_PROVIDERS as $name ) {
+			$providers[ $name ] = ! empty( $raw['providers'][ $name ] );
+		}
 		if ( isset( $raw['providers'] ) && is_array( $raw['providers'] ) ) {
 			foreach ( $raw['providers'] as $name => $on ) {
 				$name = sanitize_key( (string) $name );
@@ -178,7 +181,7 @@ final class Rules {
 	public function provider_on( string $name ): bool {
 		$providers = $this->all()['providers'];
 
-		return $providers[ $name ] ?? true;
+		return $providers[ $name ] ?? ! in_array( $name, Registry::OPTIONAL_PROVIDERS, true );
 	}
 
 	/**

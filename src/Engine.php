@@ -400,6 +400,11 @@ final class Engine {
 
 		$state = $this->three_way( $id, $has_file, $on_site, $hashes );
 
+		// Deleted here and changed in the file since: bringing it back is a choice, not a plain apply.
+		if ( 'only_in_files' === $state && $provider instanceof Providers\WooBase && $this->moved_since_sync( $id, $hashes['file'] ) ) {
+			$state = 'conflict';
+		}
+
 		$resolved = null;
 		$danger   = '';
 		$summary  = '';
@@ -1310,6 +1315,19 @@ final class Engine {
 
 		// Neither moved since the last apply: a sanitize callback changed the value on the way in.
 		return 'in_sync';
+	}
+
+	/**
+	 * Whether the file changed since this site last had the item.
+	 *
+	 * @param string $id   Item ID.
+	 * @param string $hash The file's hash now.
+	 * @return bool
+	 */
+	private function moved_since_sync( string $id, string $hash ): bool {
+		$base = $this->state->item( $id );
+
+		return ! empty( $base['site'] ) && ! empty( $base['file'] ) && $hash !== $base['file'];
 	}
 
 	/**

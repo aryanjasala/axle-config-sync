@@ -93,7 +93,7 @@ final class DangerTest extends SyncTestCase {
 
 		$registry = new Registry( new Rules( new Directory() ) );
 
-		$this->assertSame( array( 'options', 'theme-mods', 'widgets', 'menus', 'navigation', 'memory' ), array_keys( $registry->all() ) );
+		$this->assertSame( array( 'options', 'theme-mods', 'widgets', 'menus', 'navigation', 'woo-shipping', 'memory' ), array_keys( $registry->all() ) );
 		$this->assertSame( $memory, $registry->for_item( 'memory/x' ) );
 		$this->assertSame( 'menu-locations', $registry->id_for_file( 'menu-locations.json' ) );
 		$this->assertSame( 'options/blogname', $registry->id_for_file( 'options/blogname.json' ) );
