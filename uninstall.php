@@ -21,6 +21,7 @@ function axle_config_sync_uninstall_site(): void {
 	delete_option( 'axle_config_sync_drift_actors' );
 	delete_option( 'axle_config_sync_settings' );
 	delete_option( 'axle_config_sync_state' );
+	delete_option( 'axle_config_sync_woo_zones' );
 	delete_option( 'axle_config_sync_db_version' );
 	delete_option( 'axle_config_sync_check' );
 	delete_option( 'axle_config_sync_check_last' );
