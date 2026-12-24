@@ -35,6 +35,7 @@ Settings live in the database, not in files. Moving them from staging to product
 
 - **Six providers**: core settings screens and tracked plugin options, theme mods, widgets per sidebar, classic menus with locations, block navigation, and roles
 - **WooCommerce shipping**: zones, their locations and methods, and shipping classes, off until you turn them on on the Track tab. Methods are matched by type and position and updated in place, class costs travel by class slug, and every change needs the danger confirmation because it changes what customers pay
+- **WooCommerce tax rates**: one file per tax class with every rate, postcodes and cities included, off until you turn them on on the Track tab. Missing classes are created, matching rates are updated in place, and every change needs the danger confirmation
 - **Three-way status**: in sync, changed in files, changed on site, conflict, only in files, only on site, or blocked, so you know which side moved
 - **Portable references**: pages, terms, media and menus travel as paths and slugs and resolve to the right IDs on the target. A missing page blocks the item with a plain message
 - **URL placeholders**: the site URL becomes `{{home_url}}` and expands to the target's URL. Never a find and replace on serialized data
