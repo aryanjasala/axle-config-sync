@@ -13,17 +13,24 @@ defined( 'ABSPATH' ) || exit;
 /**
  * One JSON file per item lives here, meant to be committed to git.
  *
- * The default is wp-content/axle-config/, which works on every host, with an
- * .htaccess deny and an empty index.php. nginx ignores .htaccess, so the
- * screen and Site Health request a probe file over HTTP and show the nginx
- * rule when it is served. AXLE_CONFIG_SYNC_DIR or the
- * axle_config_sync_directory filter move it, ideally outside the web root.
- * On multisite each site has its own sites/<blog_id>/ inside it.
+ * The default is axle-config-sync/ in the uploads folder, with an .htaccess
+ * deny and an empty index.php. nginx ignores .htaccess, so the screen and
+ * Site Health request a probe file over HTTP and show the nginx rule when it
+ * is served. AXLE_CONFIG_SYNC_DIR or the axle_config_sync_directory filter
+ * move it, ideally outside the web root. Uploads are already per site on
+ * multisite; with the constant, or the folder older versions used, each site
+ * has its own sites/<blog_id>/ inside it.
  */
 final class Directory {
 
 	public const PROBE     = 'reachability-check.json';
 	public const TRANSIENT = 'axle_config_sync_reachable';
+	public const FOLDER    = 'axle-config-sync';
+
+	/**
+	 * The folder older versions used inside wp-content.
+	 */
+	private const LEGACY_FOLDER = 'axle-config';
 
 	/**
 	 * The folder, set for one call (wp axle-config-sync export --dir).
@@ -49,20 +56,11 @@ final class Directory {
 			return $this->override;
 		}
 
-		$base = defined( 'AXLE_CONFIG_SYNC_DIR' ) && is_string( AXLE_CONFIG_SYNC_DIR ) && '' !== AXLE_CONFIG_SYNC_DIR
-			? AXLE_CONFIG_SYNC_DIR
-			: WP_CONTENT_DIR . '/axle-config';
-
-		$path = untrailingslashit( wp_normalize_path( $base ) );
-		if ( is_multisite() ) {
-			/**
-			 * Filters the subfolder of a site on multisite.
-			 *
-			 * @param string $folder  Default sites/<blog_id>.
-			 * @param int    $blog_id Site ID.
-			 */
-			$folder = trim( (string) apply_filters( 'axle_config_sync_site_directory', 'sites/' . get_current_blog_id(), get_current_blog_id() ), '/' );
-			if ( '' !== $folder && false === strpos( $folder, '..' ) ) {
+		$base = $this->base();
+		$path = $base['path'];
+		if ( $base['per_site'] ) {
+			$folder = $this->site_folder();
+			if ( '' !== $folder ) {
 				$path .= '/' . $folder;
 			}
 		}
@@ -70,11 +68,71 @@ final class Directory {
 		/**
 		 * Filters the config directory, the folder with one JSON file per item.
 		 *
-		 * @param string $path Absolute path. Default wp-content/axle-config, or AXLE_CONFIG_SYNC_DIR.
+		 * @param string $path Absolute path. Default axle-config-sync in the uploads folder, or AXLE_CONFIG_SYNC_DIR.
 		 */
 		$filtered = (string) apply_filters( 'axle_config_sync_directory', $path );
 
 		return '' !== $filtered ? untrailingslashit( wp_normalize_path( $filtered ) ) : $path;
+	}
+
+	/**
+	 * The subfolder of the current site on multisite: sites/<blog_id> by
+	 * default. Empty on a single site, and for the default folder in uploads,
+	 * which is already per site.
+	 *
+	 * The repository always gets the subfolder, so pull requests from two
+	 * sites do not write to the same files.
+	 *
+	 * @param bool $repository Whether the folder is for the git repository, not this server.
+	 * @return string Without slashes at the ends, or empty.
+	 */
+	public function site_folder( bool $repository = false ): string {
+		if ( ! is_multisite() || ( ! $repository && ! $this->base()['per_site'] ) ) {
+			return '';
+		}
+
+		/**
+		 * Filters the subfolder of a site on multisite.
+		 *
+		 * @param string $folder  Default sites/<blog_id>.
+		 * @param int    $blog_id Site ID.
+		 */
+		$folder = trim( (string) apply_filters( 'axle_config_sync_site_directory', 'sites/' . get_current_blog_id(), get_current_blog_id() ), '/' );
+
+		return '' !== $folder && false === strpos( $folder, '..' ) ? $folder : '';
+	}
+
+	/**
+	 * Where the folder is before any filter, and whether each site on
+	 * multisite needs a subfolder of it.
+	 *
+	 * @return array{path: string, per_site: bool}
+	 */
+	private function base(): array {
+		if ( defined( 'AXLE_CONFIG_SYNC_DIR' ) && is_string( AXLE_CONFIG_SYNC_DIR ) && '' !== AXLE_CONFIG_SYNC_DIR ) {
+			return array(
+				'path'     => untrailingslashit( wp_normalize_path( AXLE_CONFIG_SYNC_DIR ) ),
+				'per_site' => true,
+			);
+		}
+
+		$uploads = wp_upload_dir( null, false );
+		$basedir = ! empty( $uploads['basedir'] ) ? (string) $uploads['basedir'] : WP_CONTENT_DIR . '/uploads';
+		$current = untrailingslashit( wp_normalize_path( $basedir ) ) . '/' . self::FOLDER;
+
+		// Earlier versions kept the files next to the uploads folder, in wp-content/axle-config. An install that still has that folder and no new one keeps using it, so an update never leaves anybody's files behind.
+		$legacy = untrailingslashit( wp_normalize_path( WP_CONTENT_DIR ) ) . '/' . self::LEGACY_FOLDER;
+		if ( ! $this->fs()->is_dir( $current ) && $this->fs()->is_dir( $legacy ) ) {
+			return array(
+				'path'     => $legacy,
+				'per_site' => true,
+			);
+		}
+
+		return array(
+			'path'     => $current,
+			'per_site' => false,
+		);
 	}
 
 	/**
@@ -133,15 +191,25 @@ final class Directory {
 	}
 
 	/**
-	 * The URL of a file, when the directory is inside ABSPATH or wp-content.
+	 * The URL of a file, when the directory is inside the uploads folder,
+	 * wp-content or ABSPATH.
 	 *
 	 * @param string $relative Relative path.
-	 * @return string Empty when the directory is outside both.
+	 * @return string Empty when the directory is outside all three.
 	 */
 	public function url( string $relative ): string {
 		$path    = trailingslashit( $this->path() ) . ltrim( $relative, '/' );
 		$content = trailingslashit( wp_normalize_path( WP_CONTENT_DIR ) );
 		$root    = trailingslashit( wp_normalize_path( ABSPATH ) );
+
+		// The uploads folder has its own URL and can lie outside wp-content.
+		$uploads = wp_upload_dir( null, false );
+		if ( ! empty( $uploads['basedir'] ) && ! empty( $uploads['baseurl'] ) ) {
+			$basedir = trailingslashit( wp_normalize_path( (string) $uploads['basedir'] ) );
+			if ( 0 === strpos( $path, $basedir ) ) {
+				return trailingslashit( (string) $uploads['baseurl'] ) . substr( $path, strlen( $basedir ) );
+			}
+		}
 
 		if ( 0 === strpos( $path, $content ) ) {
 			return content_url( substr( $path, strlen( $content ) ) );
@@ -156,7 +224,7 @@ final class Directory {
 	/**
 	 * The path of the directory relative to the web root, for the nginx rule.
 	 *
-	 * @return string Such as /wp-content/axle-config/.
+	 * @return string Such as /wp-content/uploads/axle-config-sync/.
 	 */
 	public function web_path(): string {
 		$url = $this->url( '' );
@@ -203,17 +271,25 @@ final class Directory {
 	}
 
 	/**
-	 * The nginx rule that keeps the directory private. On multisite it covers
-	 * the base folder, so every site's files are protected.
+	 * The nginx rule that keeps the directory private. It covers every site on
+	 * multisite: the base folder, or for the default folder in uploads a
+	 * pattern that matches the folder of each site.
 	 *
 	 * @return string
 	 */
 	public function nginx_rule(): string {
 		$path = $this->web_path();
 		if ( '' === $path ) {
-			$path = '/wp-content/axle-config/';
+			$path = '/wp-content/uploads/' . self::FOLDER . '/';
 		} elseif ( is_multisite() ) {
-			$path = (string) preg_replace( '#sites/[^/]+/$#', '', $path );
+			$folder = $this->site_folder();
+			if ( '' !== $folder ) {
+				$path = (string) preg_replace( '#' . preg_quote( $folder, '#' ) . '/$#', '', $path );
+			} elseif ( ! $this->base()['per_site'] ) {
+				$base = (string) preg_replace( '#(?:sites/[0-9]+/)?' . preg_quote( self::FOLDER, '#' ) . '/$#', '', $path );
+
+				return sprintf( "location ~ ^%s(sites/[0-9]+/)?%s/ {\n\tdeny all;\n\treturn 404;\n}", str_replace( '.', '\\.', $base ), self::FOLDER );
+			}
 		}
 
 		return sprintf( "location ^~ %s {\n\tdeny all;\n\treturn 404;\n}", $path );
@@ -246,12 +322,32 @@ final class Directory {
 	}
 
 	/**
+	 * Whether a relative path stays inside the directory: no parent folder
+	 * step, no drive letter, no other path trick. validate_file() lets one
+	 * trailing "../" through, so a ".." segment is refused here as well.
+	 *
+	 * @param string $relative Relative path.
+	 * @return bool
+	 */
+	public static function is_safe( string $relative ): bool {
+		if ( 0 !== validate_file( $relative ) ) {
+			return false;
+		}
+
+		return ! in_array( '..', explode( '/', wp_normalize_path( $relative ) ), true );
+	}
+
+	/**
 	 * Reads a file. Null when it is missing.
 	 *
 	 * @param string $relative Relative path.
 	 * @return string|null
 	 */
 	public function read( string $relative ): ?string {
+		if ( ! self::is_safe( $relative ) ) {
+			return null;
+		}
+
 		$file = $this->file( $relative );
 		if ( ! $this->fs()->is_file( $file ) ) {
 			return null;
@@ -283,6 +379,10 @@ final class Directory {
 	 * @return bool
 	 */
 	public function write( string $relative, string $contents ): bool {
+		if ( ! self::is_safe( $relative ) ) {
+			return false;
+		}
+
 		$file = $this->file( $relative );
 		if ( ! $this->fs()->is_dir( dirname( $file ) ) && ! wp_mkdir_p( dirname( $file ) ) ) {
 			return false;
@@ -301,6 +401,10 @@ final class Directory {
 	 * @return bool
 	 */
 	public function delete( string $relative ): bool {
+		if ( ! self::is_safe( $relative ) ) {
+			return false;
+		}
+
 		$file = $this->file( $relative );
 
 		return ! $this->fs()->is_file( $file ) || $this->fs()->delete( $file );
@@ -326,7 +430,8 @@ final class Directory {
 
 	/**
 	 * Whether the web server hands out files from the directory: reachable,
-	 * blocked, outside (not in the web root) or unknown (the request failed).
+	 * blocked (it answered 401, 403, 404 or 410), outside (not in the web
+	 * root) or unknown (the request failed or got any other answer).
 	 *
 	 * @param bool $fresh        Ignore the cached result.
 	 * @param bool $keep_unknown Cache an "unknown" answer too. An export passes false: a request from WP-CLI or cron that cannot reach the site must not hide the answer from the screen.
@@ -359,12 +464,17 @@ final class Directory {
 				array(
 					'timeout'     => 3,
 					'redirection' => 0,
-					'sslverify'   => false,
+					'sslverify'   => (bool) apply_filters( 'https_local_ssl_verify', false ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own filter, as its loopback checks use it.
 				)
 			);
 			if ( ! is_wp_error( $response ) ) {
-				$code   = (int) wp_remote_retrieve_response_code( $response );
-				$result = 200 === $code && false !== strpos( (string) wp_remote_retrieve_body( $response ), $token ) ? 'reachable' : 'blocked';
+				$code = (int) wp_remote_retrieve_response_code( $response );
+				if ( 200 === $code && false !== strpos( (string) wp_remote_retrieve_body( $response ), $token ) ) {
+					$result = 'reachable';
+				} elseif ( in_array( $code, array( 401, 403, 404, 410 ), true ) ) {
+					// Only an answer that says "no such file" or "not allowed" proves the folder is protected. A redirect, a server error or a maintenance page proves nothing.
+					$result = 'blocked';
+				}
 			}
 			$this->delete( self::PROBE );
 		}
@@ -377,18 +487,52 @@ final class Directory {
 	}
 
 	/**
-	 * Whether the web server hands out the config directory right now. A
-	 * cached "reachable" is checked again, so a fixed rule is noticed.
+	 * Whether the config directory is public, or cannot be confirmed to be
+	 * private on a server that ignores .htaccess. A cached "reachable" or
+	 * "unknown" is checked again, so a fixed rule is noticed.
 	 *
 	 * @return bool
 	 */
 	public function is_served(): bool {
+		return in_array( $this->exposure(), array( 'served', 'unconfirmed' ), true );
+	}
+
+	/**
+	 * What an export has to know before it writes settings into the directory.
+	 *
+	 * @return string served (the web server hands the files out), unconfirmed (nginx, and the check did not get through), unknown (any other server, same) or ok.
+	 */
+	public function exposure(): string {
 		$result = $this->reachability( false, false );
-		if ( 'reachable' === $result ) {
+		if ( 'reachable' === $result || 'unknown' === $result ) {
 			$result = $this->reachability( true, false );
 		}
 
-		return 'reachable' === $result;
+		if ( 'reachable' === $result ) {
+			return 'served';
+		}
+		if ( 'unknown' === $result ) {
+			return self::ignores_htaccess() ? 'unconfirmed' : 'unknown';
+		}
+
+		return 'ok';
+	}
+
+	/**
+	 * Deletes a folder this plugin made in the temp folder, with everything in
+	 * it. Any other path is left alone.
+	 *
+	 * @param string $path Absolute path of an axle-config-sync-<random> folder.
+	 * @return bool Whether the folder is gone.
+	 */
+	public function remove_tree( string $path ): bool {
+		$path = untrailingslashit( wp_normalize_path( $path ) );
+		$temp = untrailingslashit( wp_normalize_path( get_temp_dir() ) );
+		if ( 0 !== strpos( basename( $path ), 'axle-config-sync-' ) || dirname( $path ) !== $temp ) {
+			return false;
+		}
+
+		return ! $this->fs()->exists( $path ) || $this->fs()->delete( $path, true );
 	}
 
 	/**
@@ -398,9 +542,10 @@ final class Directory {
 	 * @return string
 	 */
 	private function root_inside_web(): string {
-		$path = $this->path();
-		if ( is_multisite() && preg_match( '#^(.*)/sites/[^/]+$#', $path, $match ) ) {
-			return $match[1];
+		$path   = $this->path();
+		$folder = $this->site_folder();
+		if ( '' !== $folder && substr( $path, -strlen( $folder ) - 1 ) === '/' . $folder ) {
+			return substr( $path, 0, -strlen( $folder ) - 1 );
 		}
 
 		return $path;

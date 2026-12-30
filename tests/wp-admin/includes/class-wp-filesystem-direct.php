@@ -29,7 +29,18 @@ if ( ! class_exists( 'WP_Filesystem_Direct' ) ) {
 		public function put_contents( $file, $contents, $mode = false ) {
 			return false !== file_put_contents( $file, $contents );
 		}
-		public function delete( $file ) {
+		public function delete( $file, $recursive = false, $type = false ) {
+			if ( is_dir( $file ) ) {
+				if ( ! $recursive ) {
+					return @rmdir( $file );
+				}
+				foreach ( (array) scandir( $file ) as $name ) {
+					if ( '.' !== $name && '..' !== $name ) {
+						$this->delete( $file . '/' . $name, true );
+					}
+				}
+				return @rmdir( $file );
+			}
 			return @unlink( $file );
 		}
 		public function dirlist( $path, $include_hidden = true, $recursive = false ) {

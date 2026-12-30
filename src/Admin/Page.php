@@ -169,7 +169,7 @@ final class Page implements Service {
 				array(
 					'id'      => 'overview',
 					'title'   => __( 'Overview', 'axle-config-sync' ),
-					'content' => '<p>' . esc_html__( 'Config Sync keeps your settings as JSON files in a folder you commit to git. This screen compares those files with the live site, one setting at a time, and moves values in either direction.', 'axle-config-sync' ) . '</p><p>' . esc_html__( 'Nothing is written to the site until you have seen a preview. Every apply can be undone from History.', 'axle-config-sync' ) . '</p>',
+					'content' => '<p>' . esc_html__( 'Config Sync keeps your settings as JSON files in a folder you commit to git. This screen compares those files with the live site, one setting at a time, and moves values in either direction.', 'axle-config-sync' ) . '</p><p>' . esc_html__( 'Nothing is written to the site until you have seen a preview. Every apply can be undone from History.', 'axle-config-sync' ) . '</p><p>' . esc_html__( 'The files are in the axle-config-sync folder inside your uploads folder. Many repositories leave uploads out of git. To keep the folder in a repository, set AXLE_CONFIG_SYNC_DIR in wp-config.php to a path the repository tracks.', 'axle-config-sync' ) . '</p>',
 				),
 				array(
 					'id'      => 'status',
