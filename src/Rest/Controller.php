@@ -76,6 +76,15 @@ final class Controller implements Service {
 				'methods'             => 'GET',
 				'callback'            => array( $this, 'status' ),
 				'permission_callback' => $permission,
+				'args'                => array(
+					'provider' => array(
+						'type' => 'string',
+					),
+					'state'    => array(
+						'type' => 'string',
+						'enum' => Engine::STATES,
+					),
+				),
 			)
 		);
 

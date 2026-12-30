@@ -35,6 +35,11 @@ final class Lock implements Service {
 	public const ROUTE     = '/lock/override';
 
 	/**
+	 * The core settings screens, by page file. This plugin's page is one of them (options-general.php).
+	 */
+	public const SETTINGS_SCREENS = array( 'options-general.php', 'options-writing.php', 'options-reading.php', 'options-discussion.php', 'options-media.php', 'options-permalink.php', 'options-privacy.php' );
+
+	/**
 	 * Greater than zero while the plugin itself writes settings.
 	 *
 	 * @var int
@@ -390,6 +395,11 @@ final class Lock implements Service {
 			return $result;
 		}
 
+		// Core's settings route needs manage_options. Answer nobody else here, so core refuses them and nothing about managed settings leaks.
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return $result;
+		}
+
 		try {
 			if ( ! $this->enforcing() || ! function_exists( 'get_registered_settings' ) ) {
 				return $result;
@@ -568,7 +578,6 @@ final class Lock implements Service {
 		);
 		update_option( self::RELEASED, $released, false );
 
-		$this->flash( 'granted', $name, $until );
 		$this->log( $name, $until );
 
 		/**
@@ -658,8 +667,8 @@ final class Lock implements Service {
 			array(
 				'methods'             => 'POST',
 				'callback'            => array( $this, 'rest_override' ),
-				'permission_callback' => static function (): bool {
-					return is_user_logged_in();
+				'permission_callback' => function ( \WP_REST_Request $request ): bool {
+					return current_user_can( $this->capability_for( sanitize_text_field( (string) $request->get_param( 'option' ) ) ) );
 				},
 				'args'                => array(
 					'option' => array(
@@ -759,6 +768,7 @@ final class Lock implements Service {
 			if ( is_wp_error( $until ) ) {
 				wp_die( esc_html( $until->get_error_message() ), (int) ( $until->get_error_data()['status'] ?? 400 ) );
 			}
+			$this->flash( 'granted', $name, $until );
 		}
 
 		$back = wp_get_referer();
@@ -793,7 +803,7 @@ final class Lock implements Service {
 	 */
 	public function notices(): void {
 		$user = get_current_user_id();
-		if ( $user <= 0 ) {
+		if ( $user <= 0 || ! $this->on_settings_screen() ) {
 			return;
 		}
 
@@ -814,7 +824,7 @@ final class Lock implements Service {
 			return;
 		}
 
-		echo '<div class="notice notice-error axle-lock-notice" role="alert"><p>' . esc_html__( 'Not saved. These settings are managed in git on production:', 'axle-config-sync' ) . '</p><ul>';
+		echo '<div class="notice notice-error is-dismissible axle-lock-notice" role="alert"><p>' . esc_html__( 'Not saved. These settings are managed in git on production:', 'axle-config-sync' ) . '</p><ul>';
 		foreach ( $refused as $name ) {
 			echo '<li><code>' . esc_html( (string) $name ) . '</code> ';
 			if ( current_user_can( $this->capability_for( (string) $name ) ) && ! $this->frozen() ) {
@@ -823,6 +833,24 @@ final class Lock implements Service {
 			echo '</li>';
 		}
 		echo '</ul><p class="description">' . esc_html__( 'Change the file and deploy it, or choose "Change it here anyway" and save again.', 'axle-config-sync' ) . '</p></div>';
+	}
+
+	/**
+	 * Whether this screen is one a managed setting is saved on: the core settings
+	 * screens (this plugin's page is one of them), or any screen the settings
+	 * save sent the person back to.
+	 *
+	 * @return bool
+	 */
+	private function on_settings_screen(): bool {
+		global $pagenow;
+
+		if ( is_string( $pagenow ) && in_array( $pagenow, self::SETTINGS_SCREENS, true ) ) {
+			return true;
+		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only: options.php adds this when it sends the person back.
+		return isset( $_GET['settings-updated'] );
 	}
 
 	/**
@@ -843,8 +871,7 @@ final class Lock implements Service {
 	 * @param mixed $hook Admin page hook suffix.
 	 */
 	public function enqueue_admin( $hook ): void {
-		$screens = array( 'options-general.php', 'options-writing.php', 'options-reading.php', 'options-discussion.php', 'options-media.php', 'options-permalink.php', 'options-privacy.php' );
-		if ( ! is_string( $hook ) || ! in_array( $hook, $screens, true ) ) {
+		if ( ! is_string( $hook ) || ! in_array( $hook, self::SETTINGS_SCREENS, true ) ) {
 			$this->enqueue_wall();
 			return;
 		}
@@ -870,6 +897,30 @@ final class Lock implements Service {
 	}
 
 	/**
+	 * The option names behind the Customizer settings this person may edit.
+	 *
+	 * @return string[]
+	 */
+	private function customizer_options(): array {
+		global $wp_customize;
+
+		$out = array();
+		if ( ! is_object( $wp_customize ) || ! method_exists( $wp_customize, 'settings' ) ) {
+			return $out;
+		}
+
+		foreach ( (array) $wp_customize->settings() as $setting ) {
+			if ( ! is_object( $setting ) || 'option' !== ( $setting->type ?? '' ) || ! $setting->check_capabilities() ) {
+				continue;
+			}
+			$data  = $setting->id_data();
+			$out[] = (string) ( $data['base'] ?? '' );
+		}
+
+		return array_values( array_unique( array_filter( $out ) ) );
+	}
+
+	/**
 	 * Enqueues the script that marks managed fields.
 	 *
 	 * @param string $context settings or customizer.
@@ -887,6 +938,9 @@ final class Lock implements Service {
 				}
 			)
 		);
+		if ( 'customizer' === $context ) {
+			$names = array_values( array_intersect( $names, $this->customizer_options() ) );
+		}
 		if ( ! $names ) {
 			return;
 		}
