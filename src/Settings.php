@@ -21,17 +21,24 @@ final class Settings {
 	/**
 	 * The capability that may use the screen, the REST routes and the abilities.
 	 *
+	 * On a single site that is manage_options. On a network it is
+	 * manage_network_options, so site admins do not get what core keeps for
+	 * super admins: the raw options table, user registration and role definitions.
+	 *
 	 * @return string
 	 */
 	public static function capability(): string {
+		$default = is_multisite() ? 'manage_network_options' : 'manage_options';
+
 		/**
 		 * Filters the capability that may see, export, apply and undo config.
+		 * On a network, return manage_options to give site admins access.
 		 *
-		 * @param string $capability Default manage_options.
+		 * @param string $capability Default manage_options, or manage_network_options on a network.
 		 */
-		$cap = (string) apply_filters( 'axle_config_sync_capability', 'manage_options' );
+		$cap = (string) apply_filters( 'axle_config_sync_capability', $default );
 
-		return '' !== trim( $cap ) ? $cap : 'manage_options';
+		return '' !== trim( $cap ) ? $cap : $default;
 	}
 
 	/**

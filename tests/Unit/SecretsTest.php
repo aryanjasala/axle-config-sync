@@ -64,7 +64,7 @@ final class SecretsTest extends SyncTestCase {
 	}
 
 	public function test_a_long_key_with_no_digit_is_caught_when_clearly_random(): void {
-		$this->assertTrue( Secrets::looks_random( 'xGqLmPvRsTwKzNbYcHjDfQaEuIoWeRtYhBnMkLpO' ) );
+		$this->assertTrue( Secrets::looks_random( 'xGqLmPvRsTwKzNbYcHjDf' . 'QaEuIoWeRtYhBnMkLpO' ) );
 		$this->assertFalse( Secrets::looks_random( 'twentytwentyfivechildthemeforthesite' ) );
 	}
 
