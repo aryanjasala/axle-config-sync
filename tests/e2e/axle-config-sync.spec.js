@@ -252,10 +252,10 @@ test.describe( 'Axle Config Sync', () => {
 		await page.goto( SCREEN );
 		await expect( page.locator( '.acs-webroot-ok' ) ).toBeVisible();
 
-		wpEval( 'unlink( WP_CONTENT_DIR . "/axle-config/.htaccess" ); delete_transient( "axle_config_sync_reachable" );' );
+		wpEval( 'unlink( wp_upload_dir()["basedir"] . "/axle-config-sync/.htaccess" ); delete_transient( "axle_config_sync_reachable" );' );
 		await page.goto( SCREEN );
 		await expect( page.locator( '.acs-webroot-reachable' ) ).toContainText( 'Anyone can download these files' );
-		await expect( page.locator( '.acs-webroot-reachable pre' ) ).toContainText( 'location ^~ /wp-content/axle-config/' );
+		await expect( page.locator( '.acs-webroot-reachable pre' ) ).toContainText( 'location ^~ /wp-content/uploads/axle-config-sync/' );
 	} );
 
 	test( 'tracking rules are saved to config-sync.json', async ( { page } ) => {

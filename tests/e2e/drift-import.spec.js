@@ -119,7 +119,7 @@ test.describe( 'Drift watch', () => {
 		wp( 'axle-config-sync', 'export', 'blogname' );
 		const file = readFile( 'options/blogname.json' );
 		file.value = 'From git';
-		wpEval( `file_put_contents( WP_CONTENT_DIR . "/axle-config/options/blogname.json", base64_decode( "${ Buffer.from( JSON.stringify( file, null, 4 ) ).toString( 'base64' ) }" ) );` );
+		wpEval( `file_put_contents( wp_upload_dir()["basedir"] . "/axle-config-sync/options/blogname.json", base64_decode( "${ Buffer.from( JSON.stringify( file, null, 4 ) ).toString( 'base64' ) }" ) );` );
 
 		wp( 'axle-config-sync', 'apply', 'blogname', '--yes' );
 
@@ -254,12 +254,12 @@ test.describe( 'Drift watch', () => {
 
 	test( 'on nginx the screen and Site Health say what to add to the server config', async ( { page } ) => {
 		wp( 'option', 'update', 'acs_fixture_server', 'nginx' );
-		wpEval( 'unlink( WP_CONTENT_DIR . "/axle-config/.htaccess" ); delete_transient( "axle_config_sync_reachable" );' );
+		wpEval( 'unlink( wp_upload_dir()["basedir"] . "/axle-config-sync/.htaccess" ); delete_transient( "axle_config_sync_reachable" );' );
 
 		await page.goto( SCREEN );
 		const warning = page.locator( '.acs-webroot-reachable' );
 		await expect( warning ).toContainText( 'nginx ignores the .htaccess file' );
-		await expect( warning.locator( 'pre' ) ).toContainText( 'location ^~ /wp-content/axle-config/' );
+		await expect( warning.locator( 'pre' ) ).toContainText( 'location ^~ /wp-content/uploads/axle-config-sync/' );
 		// The CLI container cannot reach the site on its public URL, so the probe may not get through there: both answers say what to add.
 		const served = wpEval( 'echo ( new AryanX\\Axle\\ConfigSync\\Health\\SiteHealth( AryanX\\Axle\\ConfigSync\\Plugin::instance()->engine(), AryanX\\Axle\\ConfigSync\\Plugin::instance()->drift() ) )->test_served()["status"];' );
 		expect( [ 'critical', 'recommended' ] ).toContain( served );

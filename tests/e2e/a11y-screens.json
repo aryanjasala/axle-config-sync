@@ -234,7 +234,7 @@
         {
           "wp": [
             "eval",
-            "unlink( WP_CONTENT_DIR . '/axle-config/.htaccess' ); delete_transient( 'axle_config_sync_reachable' );"
+            "unlink( wp_upload_dir()['basedir'] . '/axle-config-sync/.htaccess' ); delete_transient( 'axle_config_sync_reachable' );"
           ]
         }
       ],
@@ -522,7 +522,7 @@
         {
           "wp": [
             "eval",
-            "unlink( WP_CONTENT_DIR . '/axle-config/.htaccess' ); delete_transient( 'axle_config_sync_reachable' );"
+            "unlink( wp_upload_dir()['basedir'] . '/axle-config-sync/.htaccess' ); delete_transient( 'axle_config_sync_reachable' );"
           ]
         }
       ],
