@@ -7,6 +7,7 @@
 
 namespace AryanX\Axle\ConfigSync\Providers;
 
+use AryanX\Axle\ConfigSync\Messages;
 use AryanX\Axle\ConfigSync\References;
 
 defined( 'ABSPATH' ) || exit;
@@ -150,6 +151,16 @@ final class Menus extends Base {
 	}
 
 	/**
+	 * Core asks for edit_theme_options on the screens that change this.
+	 *
+	 * @param string $id Item ID.
+	 * @return string[]
+	 */
+	public function capabilities( string $id ): array {
+		return array( 'edit_theme_options' );
+	}
+
+	/**
 	 * Writes the menu and its items, or the locations.
 	 *
 	 * Existing items are updated in place by position, extra ones deleted,
@@ -160,6 +171,11 @@ final class Menus extends Base {
 	 * @throws \RuntimeException When WordPress refuses the menu or an item.
 	 */
 	public function write( string $id, $value ): void {
+		// WP-CLI and cron have nobody signed in and already have the whole server.
+		if ( get_current_user_id() && ! current_user_can( 'edit_theme_options' ) ) {
+			throw new \RuntimeException( esc_html( Messages::get( 'item_forbidden' ) ) );
+		}
+
 		if ( self::LOCATIONS === $id ) {
 			if ( null === $value ) {
 				remove_theme_mod( 'nav_menu_locations' );

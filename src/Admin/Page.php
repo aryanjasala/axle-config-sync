@@ -849,7 +849,7 @@ final class Page implements Service {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Checked above.
 		$id       = isset( $_GET['item'] ) ? $this->engine->normalize_id( sanitize_text_field( wp_unslash( $_GET['item'] ) ) ) : '';
 		$provider = $this->engine->registry()->for_item( $id );
-		if ( ! $provider || ! $provider->exists( $id ) ) {
+		if ( ! $provider || ! $provider->exists( $id ) || null === $this->engine->row( $id ) ) {
 			wp_die( esc_html__( 'There is no such item on this site.', 'axle-config-sync' ), 404 );
 		}
 

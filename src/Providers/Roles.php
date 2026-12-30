@@ -82,6 +82,16 @@ final class Roles extends Base {
 	}
 
 	/**
+	 * Core asks for these two to edit a role and who has it.
+	 *
+	 * @param string $id Item ID.
+	 * @return string[]
+	 */
+	public function capabilities( string $id ): array {
+		return array( 'promote_users', 'edit_users' );
+	}
+
+	/**
 	 * Saves the role through WP_Roles, or removes it.
 	 *
 	 * @param string $id    Item ID.

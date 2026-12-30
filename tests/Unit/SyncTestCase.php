@@ -108,6 +108,7 @@ abstract class SyncTestCase extends TestCase {
 			}
 		);
 		Functions\when( 'is_multisite' )->justReturn( false );
+		Functions\when( 'current_user_can' )->justReturn( true );
 		Functions\when( 'wp_parse_url' )->alias( 'parse_url' );
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		Functions\when( 'get_current_blog_id' )->justReturn( 1 );

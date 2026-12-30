@@ -84,6 +84,16 @@ final class ThemeMods extends Base {
 	}
 
 	/**
+	 * Core asks for edit_theme_options on the screens that change this.
+	 *
+	 * @param string $id Item ID.
+	 * @return string[]
+	 */
+	public function capabilities( string $id ): array {
+		return array( 'edit_theme_options' );
+	}
+
+	/**
 	 * Writes the mods: set_theme_mod() for the active theme, the option for
 	 * another. Excluded mods on the site are kept.
 	 *

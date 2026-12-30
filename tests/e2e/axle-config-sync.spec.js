@@ -489,6 +489,40 @@ test.describe( 'Axle Config Sync', () => {
 		}
 	} );
 
+	test( 'a role with manage_options but not promote_users does not see roles and cannot undo a change set that has them', async () => {
+		if ( ! succeeds( 'role', 'exists', 'acs-limited' ) ) {
+			wp( 'role', 'create', 'acs-limited', 'ACS Limited' );
+			wp( 'cap', 'add', 'acs-limited', 'read', 'manage_options' );
+		}
+		if ( ! succeeds( 'user', 'get', 'acs-limited-user' ) ) {
+			wp( 'user', 'create', 'acs-limited-user', 'acs-limited@example.com', '--role=acs-limited', '--user_pass=limited-pass-123' );
+		}
+
+		writeFile( 'roles/acs_probe.json', { schema: 1, provider: 'roles', id: 'roles/acs_probe', owner: 'core', value: { name: 'Probe', capabilities: { read: true } } } );
+		wp( 'axle-config-sync', 'apply', 'roles/acs_probe', '--yes' );
+		expect( succeeds( 'role', 'exists', 'acs_probe' ) ).toBe( true );
+		const changeset = wp( 'axle-config-sync', 'changesets', '--format=ids' ).split( ' ' )[ 0 ];
+
+		const client = await appPasswordClient( 'acs-limited-user', 'acs-limited-app' );
+		try {
+			const status = await client.call( 'GET', '/axle-config-sync/v1/status' );
+			expect( status.status ).toBe( 200 );
+			const ids = status.body.items.map( ( item ) => item.id );
+			expect( ids ).toContain( 'options/blogname' );
+			expect( ids.filter( ( id ) => id.startsWith( 'roles/' ) ) ).toEqual( [] );
+
+			const undo = await client.call( 'POST', `/axle-config-sync/v1/undo/${ changeset }` );
+			expect( undo.status ).toBe( 403 );
+			expect( succeeds( 'role', 'exists', 'acs_probe' ) ).toBe( true );
+			expect( Number( wp( 'db', 'query', 'SELECT COUNT(*) FROM wp_axle_config_sync_changesets', '--skip-column-names' ) ) ).toBe( 1 );
+		} finally {
+			await client.dispose();
+			wp( 'user', 'delete', 'acs-limited-user', '--yes', '--reassign=1' );
+			succeeds( 'role', 'delete', 'acs-limited' );
+			succeeds( 'role', 'delete', 'acs_probe' );
+		}
+	} );
+
 	test.describe( 'with Axle Read-Only Mode', () => {
 		let installed = false;
 		let wasInstalled = false;

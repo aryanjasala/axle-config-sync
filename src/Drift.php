@@ -275,11 +275,18 @@ final class Drift implements Service {
 			);
 		}
 
+		// Items this person may not see are not in $items. Their stored entries stay, so a limited person's check does not make the next cron run report them as new.
+		foreach ( $state['items'] as $id => $stored ) {
+			if ( ! isset( $next[ $id ] ) && ! $this->engine->may( (string) $id ) ) {
+				$next[ $id ] = $stored;
+			}
+		}
+
 		$state['items']      = $next;
 		$state['checked_at'] = $now;
 		$state['via']        = sanitize_key( $via );
 		update_option( self::OPTION, $state, true );
-		$this->prune_actors( array_keys( $items ) );
+		$this->prune_actors( array_keys( $next ) );
 
 		/**
 		 * Fires after a drift check, with every drifted item and the new ones.
