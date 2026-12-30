@@ -1341,7 +1341,7 @@ final class View {
 		echo '<table class="form-table" role="presentation"><tbody>';
 		echo '<tr><th scope="row">' . esc_html__( 'Email', 'axle-config-sync' ) . '</th><td><label><input type="checkbox" name="email" value="1"' . checked( $settings['email'], true, false ) . '> ' . esc_html__( 'Email me when new drift is found', 'axle-config-sync' ) . '</label></td></tr>';
 		echo '<tr><th scope="row"><label for="acs-email-to">' . esc_html__( 'Send to', 'axle-config-sync' ) . '</label></th><td><input type="email" id="acs-email-to" name="email_to" class="regular-text" value="' . esc_attr( $settings['email_to'] ) . '" aria-describedby="acs-email-to-help"><p class="description" id="acs-email-to-help">' . esc_html__( 'Leave empty to use the site admin email.', 'axle-config-sync' ) . '</p></td></tr>';
-		echo '<tr><th scope="row"><label for="acs-webhook">' . esc_html__( 'Webhook', 'axle-config-sync' ) . '</label></th><td><input type="url" id="acs-webhook" name="webhook" class="regular-text code" value="' . esc_attr( $settings['webhook'] ) . '" aria-describedby="acs-webhook-help"><p class="description" id="acs-webhook-help">' . esc_html__( 'A public http or https address. It gets a JSON POST for each new drift. This is the only time the plugin calls another server.', 'axle-config-sync' ) . '</p></td></tr>';
+		echo '<tr><th scope="row"><label for="acs-webhook">' . esc_html__( 'Webhook', 'axle-config-sync' ) . '</label></th><td><input type="url" id="acs-webhook" name="webhook" class="regular-text code" value="' . esc_attr( $settings['webhook'] ) . '" aria-describedby="acs-webhook-help"><p class="description" id="acs-webhook-help">' . esc_html__( 'A public http or https address. It gets a JSON POST for each new drift.', 'axle-config-sync' ) . '</p></td></tr>';
 		echo '</tbody></table>';
 		submit_button( __( 'Save alerts', 'axle-config-sync' ), 'secondary' );
 		echo '</form></section>';
@@ -1533,13 +1533,17 @@ final class View {
 	 */
 	private function block_theme_ops_line(): void {
 		$active = class_exists( '\AryanX\Axle\BlockThemeOps\Plugin' ) || in_array( 'block-theme-ops/block-theme-ops.php', (array) get_option( 'active_plugins', array() ), true );
-		$url    = $active ? admin_url( 'themes.php?page=block-theme-ops' ) : 'https://wordpress.org/plugins/block-theme-ops/';
+
+		if ( ! $active ) {
+			echo '<p class="acs-bto">' . esc_html__( 'Templates, template parts and global styles are not synced here: they belong in the theme.', 'axle-config-sync' ) . '</p>';
+			return;
+		}
 
 		printf(
 			'<p class="acs-bto">%1$s <a href="%2$s">%3$s</a></p>',
 			esc_html__( 'Templates, template parts and global styles are not synced here: they belong in the theme.', 'axle-config-sync' ),
-			esc_url( $url ),
-			$active ? esc_html__( 'Export them with Block Theme Ops.', 'axle-config-sync' ) : esc_html__( 'Block Theme Ops exports them to your theme repository.', 'axle-config-sync' )
+			esc_url( admin_url( 'themes.php?page=block-theme-ops' ) ),
+			esc_html__( 'Export them with Block Theme Ops.', 'axle-config-sync' )
 		);
 	}
 

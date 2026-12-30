@@ -14,7 +14,8 @@ defined( 'ABSPATH' ) || exit;
  * should not be committed: a value that looks like a secret, a URL that only
  * works on one machine, and a role that holds a capability that hands over
  * the site. It works on plain text, so it runs from WP-CLI on a site and from
- * `bin/lint.php` in CI without loading WordPress.
+ * `bin/lint.php` in CI without loading WordPress. That script is in the GitHub
+ * repository only; the package from WordPress.org leaves bin/ out.
  */
 final class Lint {
 

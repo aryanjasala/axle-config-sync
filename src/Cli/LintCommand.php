@@ -38,8 +38,9 @@ final class LintCommand {
 	 *
 	 * Fails (exit 1) when a file holds a value that looks like a secret, a
 	 * hard-coded address of one machine or this site, or a role other than an
-	 * administrator with a capability that hands over the site. Without
-	 * WordPress, for CI: `php bin/lint.php <folder>`.
+	 * administrator with a capability that hands over the site. The GitHub repository
+	 * (aryanjasala/axle-config-sync) has a standalone bin/lint.php for CI without
+	 * WordPress; it is not in the plugin package.
 	 *
 	 * ## OPTIONS
 	 *

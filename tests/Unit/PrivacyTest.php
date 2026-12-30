@@ -70,6 +70,19 @@ final class PrivacyTest extends SyncTestCase {
 		( new Privacy( new Changesets(), new State(), new Drift( $this->engine( new MemoryProvider() ) ) ) )->policy_text();
 	}
 
+	public function test_policy_text_has_no_backslashes(): void {
+		Functions\expect( 'wp_add_privacy_policy_content' )->once()->with(
+			'Axle Config Sync',
+			\Mockery::on(
+				static function ( string $html ): bool {
+					return false === strpos( $html, '\\' ) && false !== strpos( $html, 'Change it here anyway' );
+				}
+			)
+		);
+
+		( new Privacy( new Changesets(), new State(), new Drift( $this->engine( new MemoryProvider() ) ) ) )->policy_text();
+	}
+
 	public function test_purge_runs_daily_with_both_retention_limits(): void {
 		$changesets = new Changesets();
 		$changesets->register();

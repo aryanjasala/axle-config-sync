@@ -14,8 +14,8 @@ use AryanX\Axle\ConfigSync\Settings;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Shows on every admin screen to people who can apply config, until they
- * dismiss it. A dismissal is per user and lasts until the set of drifted
+ * Shows on the Config Sync screens, except the Drift tab, to people who can
+ * apply config, until they dismiss it. A dismissal is per user and lasts until the set of drifted
  * items changes. It reads the stored result of the last check, so it costs
  * one option read.
  */
