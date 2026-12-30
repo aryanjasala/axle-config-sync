@@ -133,7 +133,9 @@ final class LockAccessTest extends SyncTestCase {
 
 	protected function tearDown(): void {
 		unset( $_GET['settings-updated'], $GLOBALS['axle_test_registered_settings'] );
-		( new \ReflectionProperty( Lock::class, 'rest_settings' ) )->setValue( null, false );
+		$flag = new \ReflectionProperty( Lock::class, 'rest_settings' );
+		$flag->setAccessible( true );
+		$flag->setValue( null, false );
 		parent::tearDown();
 	}
 
