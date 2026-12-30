@@ -64,12 +64,12 @@ Needs WordPress 6.6+ and PHP 7.4+. To try it first, [try.axlewp.com/axle-config-
 
 ## Quick look
 
-Export on staging and commit:
+Export on staging and commit (here `AXLE_CONFIG_SYNC_DIR` points at a `config` folder of your repository):
 
 ```sh
 wp axle-config-sync track 'woocommerce_*' --owner=woocommerce
 wp axle-config-sync export --all
-git add wp-content/axle-config && git commit -m "Update site settings"
+git add config && git commit -m "Update site settings"
 ```
 
 On production, see what differs and apply:
