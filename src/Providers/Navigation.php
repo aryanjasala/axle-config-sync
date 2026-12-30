@@ -8,6 +8,7 @@
 namespace AryanX\Axle\ConfigSync\Providers;
 
 use AryanX\Axle\ConfigSync\Marker;
+use AryanX\Axle\ConfigSync\Messages;
 use AryanX\Axle\ConfigSync\References;
 
 defined( 'ABSPATH' ) || exit;
@@ -98,18 +99,34 @@ final class Navigation extends Base {
 	}
 
 	/**
+	 * Core asks for edit_theme_options on the screens that change this.
+	 *
+	 * @param string $id Item ID.
+	 * @return string[]
+	 */
+	public function capabilities( string $id ): array {
+		return array( 'edit_theme_options' );
+	}
+
+	/**
 	 * Saves the navigation post, or deletes it.
 	 *
 	 * @param string $id    Item ID.
 	 * @param mixed  $value Navigation, or null to delete it.
-	 * @throws \RuntimeException When WordPress refuses the post.
+	 * @throws \RuntimeException When WordPress refuses the post, or the person may not change it.
 	 */
 	public function write( string $id, $value ): void {
 		$slug = $this->key( $id );
 		$post = $this->post( $slug );
 
+		// WP-CLI and cron have nobody signed in and already have the whole server.
+		$person = (bool) get_current_user_id();
+
 		if ( null === $value ) {
 			if ( $post ) {
+				if ( $person && ! current_user_can( 'delete_post', $post->ID ) ) {
+					throw new \RuntimeException( esc_html( Messages::get( 'item_forbidden' ) ) );
+				}
 				wp_delete_post( $post->ID, true );
 			}
 			return;
@@ -124,7 +141,15 @@ final class Navigation extends Base {
 			'post_content' => (string) ( $value['content'] ?? '' ),
 		);
 		if ( $post ) {
+			if ( $person && ! current_user_can( 'edit_post', $post->ID ) ) {
+				throw new \RuntimeException( esc_html( Messages::get( 'item_forbidden' ) ) );
+			}
 			$data['ID'] = $post->ID;
+		} elseif ( $person ) {
+			$type = get_post_type_object( 'wp_navigation' );
+			if ( ! $type || ! current_user_can( $type->cap->create_posts ) ) {
+				throw new \RuntimeException( esc_html( Messages::get( 'item_forbidden' ) ) );
+			}
 		}
 
 		$saved = $post ? wp_update_post( wp_slash( $data ), true ) : wp_insert_post( wp_slash( $data ), true );

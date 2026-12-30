@@ -80,9 +80,16 @@ final class AbilitiesTest extends SyncTestCase {
 	}
 
 	public function test_permission_uses_the_screen_capability(): void {
-		Functions\expect( 'current_user_can' )->once()->with( 'manage_options' )->andReturn( false );
+		$asked = array();
+		Functions\when( 'current_user_can' )->alias(
+			static function ( $cap ) use ( &$asked ) {
+				$asked[] = $cap;
+				return false;
+			}
+		);
 
 		$this->assertFalse( $this->registered['axle-config-sync/get-status']['permission_callback']() );
+		$this->assertSame( array( 'manage_options' ), $asked );
 	}
 
 	public function test_outputs_never_carry_a_secret_value(): void {

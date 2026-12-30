@@ -94,6 +94,16 @@ final class Widgets extends Base {
 	}
 
 	/**
+	 * Core asks for edit_theme_options on the screens that change this.
+	 *
+	 * @param string $id Item ID.
+	 * @return string[]
+	 */
+	public function capabilities( string $id ): array {
+		return array( 'edit_theme_options' );
+	}
+
+	/**
 	 * Replaces the sidebar's widgets: the old instances are removed from
 	 * their widget_* options and the new ones added with free numbers.
 	 *

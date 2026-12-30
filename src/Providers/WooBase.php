@@ -44,6 +44,16 @@ abstract class WooBase extends Base {
 	}
 
 	/**
+	 * Shipping and tax need the shop capability to read as well as to change.
+	 *
+	 * @param string $id Item ID.
+	 * @return string[]
+	 */
+	public function capabilities( string $id ): array {
+		return array( self::capability() );
+	}
+
+	/**
 	 * Nothing to turn into a reference.
 	 *
 	 * @param string     $id    Item ID.
