@@ -10,6 +10,7 @@ namespace AryanX\Axle\ConfigSync\Tests\Unit;
 use AryanX\Axle\ConfigSync\Messages;
 use AryanX\Axle\ConfigSync\Settings;
 use Brain\Monkey\Filters;
+use Brain\Monkey\Functions;
 
 /**
  * Covers Settings and Messages.
@@ -56,5 +57,28 @@ final class SettingsTest extends SyncTestCase {
 		$this->assertSame( 'Frozen, try later.', Messages::get( 'frozen' ) );
 		$this->assertStringContainsString( 'options/a', Messages::get( 'conflict', 'options/a' ) );
 		$this->assertSame( 'unknown_key', Messages::get( 'unknown_key' ) );
+	}
+
+	public function test_a_person_is_acting_unless_it_is_cron_or_wp_cli(): void {
+		Functions\when( 'get_current_user_id' )->justReturn( 5 );
+		Functions\when( 'wp_doing_cron' )->justReturn( false );
+		$this->assertTrue( Settings::acting_person() );
+
+		Functions\when( 'wp_doing_cron' )->justReturn( true );
+		$this->assertFalse( Settings::acting_person() );
+	}
+
+	/**
+	 * WP_CLI is defined for good, so this runs in its own process.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_wp_cli_is_not_held_to_item_capabilities_even_with_a_user(): void {
+		define( 'WP_CLI', true );
+		Functions\when( 'get_current_user_id' )->justReturn( 5 );
+		Functions\when( 'wp_doing_cron' )->justReturn( false );
+
+		$this->assertFalse( Settings::acting_person() );
 	}
 }
