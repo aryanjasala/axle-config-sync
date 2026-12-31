@@ -117,7 +117,39 @@ final class Secrets {
 
 		return ( self::key_matches( $id, $pointer ) && self::looks_like_key_value( $value ) )
 			|| ( self::key_matches( $id, $pointer, true ) && self::looks_like_any_secret( $value ) )
+			|| self::looks_credential_shaped( $value )
 			|| self::looks_random( $value );
+	}
+
+	/**
+	 * Whether a value holds something shaped like a credential, whatever its
+	 * key is called: a URL with a user and password, a bearer token, a JSON web
+	 * token or a token with a well-known prefix.
+	 *
+	 * @param string $value Leaf value.
+	 * @return bool
+	 */
+	public static function looks_credential_shaped( string $value ): bool {
+		$patterns = array(
+			'#[a-z][a-z0-9+.\-]*://[^/\s:@]+:[^/\s@]+@#i',
+			'#\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=\-]{8,}#i',
+			'#\beyJ[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]{2,}\.[A-Za-z0-9_\-]*#',
+			'#\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}#',
+			'#\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}#',
+			'#\bgithub_pat_[A-Za-z0-9_]{20,}#',
+			'#\bglpat-[A-Za-z0-9_\-]{16,}#',
+			'#\bxox[abprs]-[A-Za-z0-9\-]{10,}#',
+			'#\bAKIA[0-9A-Z]{16}\b#',
+			'#\bAIza[0-9A-Za-z_\-]{30,}#',
+			'#-----BEGIN [A-Z ]*PRIVATE KEY-----#',
+		);
+		foreach ( $patterns as $pattern ) {
+			if ( 1 === preg_match( $pattern, $value ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
