@@ -872,7 +872,6 @@ final class Lock implements Service {
 	 */
 	public function enqueue_admin( $hook ): void {
 		if ( ! is_string( $hook ) || ! in_array( $hook, self::SETTINGS_SCREENS, true ) ) {
-			$this->enqueue_wall();
 			return;
 		}
 
@@ -884,14 +883,15 @@ final class Lock implements Service {
 	 * Marks the managed controls in the Customizer.
 	 */
 	public function enqueue_customizer(): void {
+		$this->enqueue_wall();
 		$this->enqueue_script( 'customizer' );
 	}
 
 	/**
-	 * Loads the shared "ask at the wall" script where the lock can refuse.
+	 * Loads the shared "ask at the wall" script on the settings screens, in the Customizer and in the block editor, for people who may change settings.
 	 */
 	public function enqueue_wall(): void {
-		if ( $this->enforcing() ) {
+		if ( $this->enforcing() && current_user_can( 'manage_options' ) ) {
 			AxleUi::enqueue_wall();
 		}
 	}
