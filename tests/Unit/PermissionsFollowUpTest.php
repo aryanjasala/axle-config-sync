@@ -477,10 +477,30 @@ final class PermissionsFollowUpTest extends SyncTestCase {
 		$this->assertFalse( $this->engine->may_pattern( 'mem*' ) );
 		$this->assertFalse( $this->engine->may_pattern( '*' ) );
 		$this->assertFalse( $this->engine->may_pattern( 'memory/editor' ) );
+		$this->assertFalse( $this->engine->may_pattern( 'memory/ed*' ), 'Text before the star still names the provider.' );
+		$this->assertFalse( $this->engine->may_pattern( 'memory/*tor' ) );
+		$this->assertFalse( $this->engine->may_pattern( 'memory*r' ) );
+		$this->assertFalse( $this->engine->may_pattern( '*ditor' ) );
 		$this->assertTrue( $this->engine->may_pattern( 'other/*' ), 'No provider is named.' );
+		$this->assertTrue( $this->engine->may_pattern( 'oth*r' ) );
 
 		Functions\when( 'get_current_user_id' )->justReturn( 0 );
 		$this->assertTrue( $this->engine->may_pattern( 'memory/*' ) );
+	}
+
+	public function test_a_pattern_that_reaches_the_menu_locations_needs_the_menus_capability(): void {
+		$this->providers = array(
+			'memory' => $this->provider,
+			'menus'  => new Menus(),
+		);
+		$this->engine    = $this->build_engine();
+		$this->has       = array( 'manage_options', 'edit_theme_options' );
+
+		$this->assertTrue( $this->engine->may_pattern( 'menu-loc*' ) );
+
+		$this->has = array( 'manage_options' );
+		$this->assertFalse( $this->engine->may_pattern( 'menu-loc*' ) );
+		$this->assertFalse( $this->engine->may_pattern( 'menus/ma*' ) );
 	}
 
 	/**

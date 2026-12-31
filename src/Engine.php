@@ -1647,12 +1647,22 @@ final class Engine {
 			return true;
 		}
 
+		// The fixed text before the first star decides which providers the pattern can reach: "roles/adm*" and "roles/*r" both name roles.
+		$prefix = substr( $pattern, 0, (int) strpos( $pattern, '*' ) );
+
 		foreach ( $this->registry->all() as $name => $provider ) {
-			if ( ! Rules::matches( $name . '/x', $pattern ) && ! Rules::matches( (string) $name, $pattern ) ) {
-				continue;
+			$roots = array( $name . '/' => $name . '/x' );
+			if ( $provider->owns( Providers\Menus::LOCATIONS ) ) {
+				$roots[ Providers\Menus::LOCATIONS ] = Providers\Menus::LOCATIONS;
 			}
-			if ( ! $this->person_has( $this->capabilities_for( $provider, $name . '/x' ) ) ) {
-				return false;
+
+			foreach ( $roots as $root => $probe ) {
+				if ( 0 !== strpos( $prefix, $root ) && 0 !== strpos( $root, $prefix ) ) {
+					continue;
+				}
+				if ( ! $this->person_has( $this->capabilities_for( $provider, $probe ) ) ) {
+					return false;
+				}
 			}
 		}
 
