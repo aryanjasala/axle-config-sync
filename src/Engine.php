@@ -459,7 +459,8 @@ final class Engine {
 			'problems'   => array_values( array_unique( $problems ) ),
 			'warnings'   => array_values( array_unique( $warnings ) ),
 			'summary'    => $summary,
-			'file_value' => $file,
+			// The raw value stays in this method for hashing and apply. What leaves it is masked, as the site side is.
+			'file_value' => $has_file ? $this->secrets->mask( $id, $file ) : $file,
 			'site_value' => $site,
 			'live'       => $live,
 			'resolved'   => $resolved,

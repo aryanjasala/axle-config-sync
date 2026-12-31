@@ -88,6 +88,16 @@ final class EngineTest extends SyncTestCase {
 		$this->assertSame( 'in_sync', $this->state( 'memory/title' ) );
 	}
 
+	public function test_a_plain_secret_in_a_file_is_masked_in_the_row_but_still_hashed_and_applied(): void {
+		$this->file( 'title', 'mysql://root:dbpass@host/db' );
+
+		$row = $this->engine->row( 'memory/title' );
+
+		$this->assertInstanceOf( Marker::class, $row['file_value'] );
+		$this->assertStringNotContainsString( 'dbpass', (string) wp_json_encode( Engine::public_row( $row, true ) ) );
+		$this->assertSame( 'mysql://root:dbpass@host/db', $row['resolved'] );
+	}
+
 	public function test_three_way_status_tells_which_side_moved(): void {
 		$this->engine->export();
 
