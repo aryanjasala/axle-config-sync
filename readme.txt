@@ -103,7 +103,7 @@ A deploy applies settings and the checkout page is a white screen for ten minute
 
 = Moving from WP-CFM =
 
-WP-CFM was closed on WordPress.org in January 2026, and your deploy script may still call `wp config pull`. The Import card on the Status tab (shown while WP-CFM bundles exist) and `wp axle-config-sync import wp-cfm` read your bundles (the files in `wp-content/config` and the bundle list in the database, with or without WP-CFM active), show how each item maps and which cannot be mapped and why, and write Config Sync files. Nothing is applied to the site, and WP-CFM's files are left alone. Serialized values are decoded without loading any class; a value that holds a PHP object is left out with a reason. The reference has the commands side by side.
+WP-CFM was closed on WordPress.org on January 14, 2026, at the author's request, and your deploy script may still call `wp config pull`. The Import card on the Status tab (shown while WP-CFM bundles exist) and `wp axle-config-sync import wp-cfm` read your bundles (the files in `wp-content/config` and the bundle list in the database, with or without WP-CFM active), show how each item maps and which cannot be mapped and why, and write Config Sync files. Nothing is applied to the site, and WP-CFM's files are left alone. Serialized values are decoded without loading any class; a value that holds a PHP object is left out with a reason. The reference has the commands side by side.
 
 = Safe to apply =
 
@@ -111,7 +111,7 @@ WP-CFM was closed on WordPress.org in January 2026, and your deploy script may s
 * **Dangerous changes** need an extra "I have read this" (or `--allow-dangerous`): the default role, registration, the admin email, permalinks, hiding production from search engines, and roles gaining powerful capabilities. Anyone who can write to your git repository could otherwise make themselves an admin through an apply.
 * Values are written through the core API, so sanitize callbacks and plugin hooks run. If a callback changes a value, the item shows "applied with changes".
 * If something fails halfway, the items already written are rolled back.
-* **Undo** any apply from History. Undo refuses items that changed since, unless you choose "Undo anyway". Undo is a change set too, so you can redo.
+* **Undo** any apply from History. Undo refuses items that changed since, unless you choose "Undo anyway" (`--force` in WP-CLI). Undo is a change set too, so you can redo.
 * Config Sync's own files are never unserialized, so a tampered file cannot inject PHP objects. Values in a WP-CFM bundle are decoded with no classes allowed, and a value that holds an object is refused.
 * With Axle Read-Only Mode freezing the site, apply and undo are refused.
 
@@ -121,7 +121,7 @@ The deploy one-liner:
 
 `git pull && wp axle-config-sync apply --all --yes`
 
-* `wp axle-config-sync status [--provider=] [--state=] [--format=]` exits with 1 when anything differs and 2 on conflicts, for CI.
+* `wp axle-config-sync status [--provider=] [--state=] [--format=]` exits with 1 when anything differs, except items that exist only on the site, and 2 on conflicts, for CI.
 * `wp axle-config-sync diff <item>`, `export [<item>...] [--all] [--dir=]`, `apply [<item>...] [--all] [--dry-run] [--allow-dangerous] [--force] [--yes]`.
 * `wp axle-config-sync undo <changeset> [--force]` and `changesets`.
 * `wp axle-config-sync track <option-or-pattern>` and `untrack`.
@@ -142,7 +142,15 @@ Change sets record the user who applied or exported, and when, and keep each set
 
 = Where are the files? =
 
-In `wp-content/uploads/axle-config-sync/` by default, with an `.htaccess` deny and an empty `index.php`. Installs that already use `wp-content/axle-config` keep that folder, so an update never loses your files. If both folders exist, only the one in uploads is read, and the Status tab says the older one is ignored. To go on with the older one, set `AXLE_CONFIG_SYNC_DIR` to its path. nginx ignores `.htaccess`, so the screen and Site Health request a test file over HTTP, or HTTPS when your site uses it, and remember the answer for an hour per folder. When the folder is served, or when nginx is the server and the check could not get through, they show the rule to add to the server block, and an export is refused until the folder is confirmed to be blocked. On multisite the rule covers every site's folder. Uploads is often left out of git. To keep the files in a repository, move the folder with `define( 'AXLE_CONFIG_SYNC_DIR', '/path/to/repo/config' );` in wp-config.php, ideally outside the web root. Use a full path that starts with a slash or a drive letter: a relative path is ignored, the default folder is used and the Status tab names the value. On multisite each site has its own uploads folder; with the constant, and with the old folder, each site gets its own `sites/<id>/` subfolder.
+In `wp-content/uploads/axle-config-sync/` by default, with an `.htaccess` deny and an `index.php` that does nothing. Installs that already use `wp-content/axle-config` keep that folder, so an update never loses your files. If both folders exist, only the one in uploads is read, and the Status tab says the older one is ignored. To go on with the older one, set `AXLE_CONFIG_SYNC_DIR` to its path. On multisite each site has its own uploads folder; with the constant, and with the old folder, each site gets its own `sites/<id>/` subfolder.
+
+= Can I keep the files in my git repository? =
+
+Yes. Uploads is often left out of git, so move the folder with `define( 'AXLE_CONFIG_SYNC_DIR', '/path/to/repo/config' );` in wp-config.php, ideally outside the web root. Use a full path that starts with a slash, a drive letter or a network share. A relative path is ignored, the default folder is used and the Status tab names the value. A folder that is a symlink into the web root is protected like any other.
+
+= Can the web server hand out my files? =
+
+nginx ignores `.htaccess`, so the screen and Site Health request a test file over HTTP, or HTTPS when your site uses it, and remember the answer for an hour per folder. An export and a save of the tracking rules ask again each time. When the folder is served, or when nginx is the server and the check could not get through, they show the rule to add to the server block, and an export is refused until the folder is confirmed to be blocked. On multisite the rule covers every site's folder.
 
 = Does it change content? =
 
@@ -178,7 +186,11 @@ No. WP-CLI, cron, installs, Config Sync's own apply and undo, and a deploy that 
 
 = Who can use it? =
 
-People with the `manage_options` capability (network admins on multisite). On top of that, each kind of item needs its own capability to be listed, applied or undone: `manage_options` for options, `edit_theme_options` for theme mods, widgets, menus and navigation, `promote_users` and `edit_users` for roles, `manage_woocommerce` for WooCommerce. Items a person may not change are left out of their lists. History then says "and N items you cannot see" and offers no Undo for that change set, and an undo through REST or an ability-free client is refused with 403. The `axle_config_sync_item_capabilities` filter changes what an item needs. WP-CLI is not limited, with or without `--user`. If an undo includes a kind of setting that is switched off on the Track tab, it stops with a message instead of skipping it.
+People with the `manage_options` capability (network admins on multisite). The `axle_config_sync_capability` filter changes that. WP-CLI is not limited, with or without `--user`.
+
+= What can each person see? =
+
+Each kind of item needs its own capability to be listed, applied or undone: `manage_options` for options, `edit_theme_options` for theme mods, widgets, menus and navigation, `promote_users` and `edit_users` for roles, `manage_woocommerce` for WooCommerce. Items a person may not change are left out of their lists. History then says "and N items you cannot see" and offers no Undo for that change set, and an undo of it through REST is refused with 403. The `axle_config_sync_item_capabilities` filter changes what an item needs. If an undo includes a kind of setting that is switched off on the Track tab, it stops with a message instead of skipping it.
 
 = Does it work on multisite? =
 
@@ -207,7 +219,7 @@ Activating plugins from a file would let anyone who can push to the repository s
 
 The plugin contacts another server only if you turn on one of the two features below. Both are off until you set them up.
 
-It also makes requests to your own site. One checks whether the config folder is served over HTTP, or HTTPS when your site uses it: on the screen, in Site Health and before an export. The other loads the pages you name on the Track tab, up to 20, before and after every apply, and follows up to 3 redirects.
+It also makes requests to your own site. One checks whether the config folder is served over HTTP, or HTTPS when your site uses it: on the screen, in Site Health, before an export, before a WP-CFM import and before the tracking rules are saved. The other loads the pages you name on the Track tab, up to 20, before and after every apply, and follows up to 3 redirects.
 
 Drift webhook (optional): it is off until you enter an address under Settings > Config Sync > Track > Alerts. When you do, the plugin sends a JSON POST to that address for each new drift. The body holds the site URL, the environment name, and for each drifted setting its ID, label, the value in the files and on the site (secrets masked, long values cut), who changed it and when. The service you point it at has its own terms and privacy policy. The drift email goes through your site's normal mail setup.
 
