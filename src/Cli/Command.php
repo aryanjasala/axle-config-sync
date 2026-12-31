@@ -793,6 +793,7 @@ final class Command {
 			'env_file'    => Environment::file(),
 			'directory'   => $dir->path(),
 			'writable'    => $dir->writable() ? 'yes' : 'no',
+			'ignored'     => $dir->ignored_folder(),
 		);
 
 		if ( 'json' === \WP_CLI\Utils\get_flag_value( $assoc_args, 'format', 'table' ) ) {

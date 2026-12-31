@@ -262,4 +262,25 @@ final class PullRequestTest extends SyncTestCase {
 	private function assertWPError( $thing ): void {
 		$this->assertInstanceOf( \WP_Error::class, $thing );
 	}
+
+	public function test_on_multisite_each_site_writes_to_its_own_folder_of_the_repository(): void {
+		Functions\when( 'is_multisite' )->justReturn( true );
+		Functions\when( 'get_current_blog_id' )->justReturn( 3 );
+
+		$this->pull_request()->open();
+
+		$urls = array_column( $this->calls, 'url' );
+		$this->assertContains( 'https://api.github.com/repos/acme/site-config/contents/config/sites/3/memory/title.json?ref=main', $urls );
+	}
+
+	public function test_a_filter_that_empties_the_site_folder_is_respected_for_the_repository_too(): void {
+		Functions\when( 'is_multisite' )->justReturn( true );
+		Functions\when( 'get_current_blog_id' )->justReturn( 3 );
+		\Brain\Monkey\Filters\expectApplied( 'axle_config_sync_site_directory' )->atLeast()->once()->andReturn( '' );
+
+		$this->pull_request()->open();
+
+		$urls = array_column( $this->calls, 'url' );
+		$this->assertContains( 'https://api.github.com/repos/acme/site-config/contents/config/memory/title.json?ref=main', $urls );
+	}
 }

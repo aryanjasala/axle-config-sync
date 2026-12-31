@@ -706,8 +706,9 @@ final class Engine {
 			return new \WP_Error( 'axle_config_sync_not_writable', Messages::get( 'not_writable', $this->directory->path() ), array( 'status' => 500 ) );
 		}
 
-		if ( $this->served() ) {
-			return new \WP_Error( 'axle_config_sync_served', Messages::get( 'directory_served', $this->directory->nginx_rule() ), array( 'status' => 500 ) );
+		$refused = $this->served();
+		if ( null !== $refused ) {
+			return $refused;
 		}
 
 		$written = array();
@@ -788,29 +789,38 @@ final class Engine {
 			return new \WP_Error( 'axle_config_sync_no_zip', __( 'This server has no ZipArchive, so a zip cannot be built.', 'axle-config-sync' ) );
 		}
 
-		$folder = trailingslashit( get_temp_dir() ) . 'axle-config-sync-' . wp_generate_password( 12, false );
-		$result = $this->export( $ids, $folder, $only_known );
-		if ( is_wp_error( $result ) ) {
-			return $result;
-		}
-
+		$folder   = trailingslashit( get_temp_dir() ) . 'axle-config-sync-' . wp_generate_password( 12, false );
 		$zip_file = $folder . '.zip';
-		$zip      = new \ZipArchive();
-		if ( true !== $zip->open( $zip_file, \ZipArchive::CREATE | \ZipArchive::OVERWRITE ) ) {
-			return new \WP_Error( 'axle_config_sync_zip', __( 'The zip could not be created.', 'axle-config-sync' ) );
-		}
 
-		$this->directory->use_path( $folder );
-		foreach ( $this->directory->files() as $relative ) {
-			$zip->addFile( $folder . '/' . $relative, 'axle-config/' . $relative );
-		}
-		$zip->close();
-		foreach ( $this->directory->files() as $relative ) {
-			$this->directory->delete( $relative );
-		}
-		$this->directory->use_path( '' );
+		try {
+			$result = $this->export( $ids, $folder, $only_known );
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
 
-		return $zip_file;
+			$zip = new \ZipArchive();
+			if ( true !== $zip->open( $zip_file, \ZipArchive::CREATE | \ZipArchive::OVERWRITE ) ) {
+				return new \WP_Error( 'axle_config_sync_zip', __( 'The zip could not be created.', 'axle-config-sync' ) );
+			}
+
+			$this->directory->use_path( $folder );
+			foreach ( $this->directory->files() as $relative ) {
+				$zip->addFile( $folder . '/' . $relative, 'axle-config/' . $relative );
+			}
+			$this->directory->use_path( '' );
+
+			// The files are read when the zip closes, so the folder stays until then.
+			if ( ! $zip->close() ) {
+				wp_delete_file( $zip_file );
+
+				return new \WP_Error( 'axle_config_sync_zip', __( 'The zip could not be created.', 'axle-config-sync' ) );
+			}
+
+			return $zip_file;
+		} finally {
+			$this->directory->use_path( '' );
+			$this->directory->remove_tree( $folder );
+		}
 	}
 
 	/**
@@ -1189,20 +1199,39 @@ final class Engine {
 	}
 
 	/**
-	 * Whether the config directory is handed out over HTTP, so writing values
-	 * into it would publish them.
+	 * Refuses a write into the config directory while the web server may hand
+	 * it out, so values are not published. Under WP-CLI the server is not
+	 * known, so an unconfirmed answer is a warning there.
 	 *
-	 * @return bool
+	 * @return \WP_Error|null The refusal, or null when the write may go ahead.
 	 */
-	private function served(): bool {
+	private function served(): ?\WP_Error {
 		/**
 		 * Filters whether an export is refused while the web server hands out the
-		 * config directory. Turn it off only when the check cannot work on this
+		 * config directory, or cannot be confirmed to refuse it on a server that
+		 * ignores .htaccess. Turn it off only when the check cannot work on this
 		 * host and you have protected the directory another way.
 		 *
 		 * @param bool $refuse Default true.
 		 */
-		return (bool) apply_filters( 'axle_config_sync_refuse_when_served', true ) && $this->directory->is_served();
+		if ( ! (bool) apply_filters( 'axle_config_sync_refuse_when_served', true ) ) {
+			return null;
+		}
+
+		$exposure = $this->directory->exposure();
+		if ( 'served' === $exposure ) {
+			return new \WP_Error( 'axle_config_sync_served', Messages::get( 'directory_served', $this->directory->nginx_rule() ), array( 'status' => 500 ) );
+		}
+
+		$cli = defined( 'WP_CLI' ) && WP_CLI && class_exists( '\WP_CLI' );
+		if ( 'unconfirmed' === $exposure && ! $cli ) {
+			return new \WP_Error( 'axle_config_sync_served', Messages::get( 'served_unsure', $this->directory->nginx_rule() ), array( 'status' => 500 ) );
+		}
+		if ( $cli && in_array( $exposure, array( 'unconfirmed', 'unknown' ), true ) && $this->directory->inside_web_root() ) {
+			\WP_CLI::warning( Messages::get( 'served_unsure_cli' ) );
+		}
+
+		return null;
 	}
 
 	/**
@@ -1218,8 +1247,11 @@ final class Engine {
 			return new \WP_Error( 'axle_config_sync_not_writable', Messages::get( 'not_writable', $this->directory->path() ), array( 'status' => 500 ) );
 		}
 
-		if ( $update_state && $this->served() ) {
-			return new \WP_Error( 'axle_config_sync_served', Messages::get( 'directory_served', $this->directory->nginx_rule() ), array( 'status' => 500 ) );
+		if ( $update_state ) {
+			$refused = $this->served();
+			if ( null !== $refused ) {
+				return $refused;
+			}
 		}
 
 		$written = array();

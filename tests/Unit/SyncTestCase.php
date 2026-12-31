@@ -109,6 +109,39 @@ abstract class SyncTestCase extends TestCase {
 		);
 		Functions\when( 'is_multisite' )->justReturn( false );
 		Functions\when( 'current_user_can' )->justReturn( true );
+		Functions\when( 'wp_upload_dir' )->justReturn(
+			array(
+				'basedir' => WP_CONTENT_DIR . '/uploads',
+				'baseurl' => 'https://example.test/wp-content/uploads',
+			)
+		);
+		Functions\when( 'get_temp_dir' )->justReturn( sys_get_temp_dir() . '/' );
+		Functions\when( 'wp_delete_file' )->alias(
+			static function ( $file ) {
+				if ( is_file( $file ) ) {
+					unlink( $file );
+				}
+			}
+		);
+		// As in core: one "../" is let through at the end of a path.
+		Functions\when( 'validate_file' )->alias(
+			static function ( $file ) {
+				if ( '' === $file ) {
+					return 0;
+				}
+				$file = str_replace( '\\', '/', $file );
+				if ( '../' === $file ) {
+					return 1;
+				}
+				if ( preg_match_all( '#\.\./#', $file, $matches, PREG_SET_ORDER ) && count( $matches ) > 1 ) {
+					return 1;
+				}
+				if ( false !== strpos( $file, '../' ) && '../' !== substr( $file, -3 ) ) {
+					return 1;
+				}
+				return ':' === substr( $file, 1, 1 ) ? 2 : 0;
+			}
+		);
 		Functions\when( 'wp_parse_url' )->alias( 'parse_url' );
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		Functions\when( 'wp_doing_cron' )->justReturn( false );
@@ -126,6 +159,13 @@ abstract class SyncTestCase extends TestCase {
 		Functions\when( 'wp_cache_set' )->justReturn( true );
 		Functions\when( 'wp_cache_delete' )->justReturn( true );
 		Functions\when( 'wp_cache_get_last_changed' )->justReturn( '1' );
+		Functions\when( 'is_ssl' )->justReturn( false );
+		Functions\when( 'is_subdomain_install' )->justReturn( true );
+		Functions\when( 'set_url_scheme' )->alias(
+			static function ( $url, $scheme = null ) {
+				return preg_replace( '#^[a-z]+://#', $scheme . '://', (string) $url );
+			}
+		);
 		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 		Functions\when( 'wp_list_pluck' )->alias(
