@@ -35,7 +35,7 @@ Templates, template parts and global styles belong in the theme; Block Theme Ops
 
 = WooCommerce shipping =
 
-Set shipping up on staging, commit the files, apply them on the live shop. No ID goes into a file: zones are matched by name, methods by type and position, class costs by class slug. Methods that match are updated in place, so open carts and other plugins still find them. The preview shows each change, such as "Europe: flat rate 5.00 to 6.00, free shipping added", every change needs the danger confirmation, and Undo puts the old zones back.
+Set shipping up on staging, commit the files, apply them on the live shop. No ID goes into a file: zones are matched by name, methods by type and position, class costs by class slug. Methods that match are updated in place, so open carts and other plugins still find them. The preview shows each change, such as "Europe: flat rate 5.00 to 6.00, free shipping added", every change to a zone needs the danger confirmation, and Undo puts the old zones back.
 
 = WooCommerce tax rates =
 
@@ -112,7 +112,7 @@ WP-CFM was closed on WordPress.org in January 2026, and your deploy script may s
 * Values are written through the core API, so sanitize callbacks and plugin hooks run. If a callback changes a value, the item shows "applied with changes".
 * If something fails halfway, the items already written are rolled back.
 * **Undo** any apply from History. Undo refuses items that changed since, unless you choose "Undo anyway". Undo is a change set too, so you can redo.
-* Files are never unserialized, so a tampered file cannot inject PHP objects.
+* Config Sync's own files are never unserialized, so a tampered file cannot inject PHP objects. Values in a WP-CFM bundle are decoded with no classes allowed, and a value that holds an object is refused.
 * With Axle Read-Only Mode freezing the site, apply and undo are refused.
 
 = WP-CLI =
@@ -142,7 +142,7 @@ Change sets record the user who applied or exported, and when, and keep each set
 
 = Where are the files? =
 
-In `wp-content/uploads/axle-config-sync/` by default, with an `.htaccess` deny and an empty `index.php`. Installs that already use `wp-content/axle-config` keep that folder, so an update never loses your files. If both folders exist, only the one in uploads is read, and the Status tab says the older one is ignored. To go on with the older one, set `AXLE_CONFIG_SYNC_DIR` to its path. nginx ignores `.htaccess`, so the screen and Site Health request a test file over HTTP, or HTTPS when your site uses it, and remember the answer for an hour per folder. When the folder is served, or when nginx is the server and the check could not get through, they show the rule to add to the server block, and an export is refused until the folder is confirmed to be blocked. On multisite the rule covers every site's folder. Uploads is often left out of git. To keep the files in a repository, move the folder with `define( 'AXLE_CONFIG_SYNC_DIR', '/path/to/repo/config' );` in wp-config.php, ideally outside the web root. On multisite each site has its own uploads folder; with the constant, and with the old folder, each site gets its own `sites/<id>/` subfolder.
+In `wp-content/uploads/axle-config-sync/` by default, with an `.htaccess` deny and an empty `index.php`. Installs that already use `wp-content/axle-config` keep that folder, so an update never loses your files. If both folders exist, only the one in uploads is read, and the Status tab says the older one is ignored. To go on with the older one, set `AXLE_CONFIG_SYNC_DIR` to its path. nginx ignores `.htaccess`, so the screen and Site Health request a test file over HTTP, or HTTPS when your site uses it, and remember the answer for an hour per folder. When the folder is served, or when nginx is the server and the check could not get through, they show the rule to add to the server block, and an export is refused until the folder is confirmed to be blocked. On multisite the rule covers every site's folder. Uploads is often left out of git. To keep the files in a repository, move the folder with `define( 'AXLE_CONFIG_SYNC_DIR', '/path/to/repo/config' );` in wp-config.php, ideally outside the web root. Use a full path that starts with a slash or a drive letter: a relative path is ignored, the default folder is used and the Status tab names the value. On multisite each site has its own uploads folder; with the constant, and with the old folder, each site gets its own `sites/<id>/` subfolder.
 
 = Does it change content? =
 
@@ -178,7 +178,7 @@ No. WP-CLI, cron, installs, Config Sync's own apply and undo, and a deploy that 
 
 = Who can use it? =
 
-People with the `manage_options` capability (network admins on multisite). On top of that, each kind of item needs its own capability to be listed, applied or undone: `manage_options` for options, `edit_theme_options` for theme mods, widgets, menus and navigation, `promote_users` and `edit_users` for roles, `manage_woocommerce` for WooCommerce. Items a person may not change are left out of their lists. History then says "and N items you cannot see" and offers no Undo for that change set, and an undo through REST or an ability-free client is refused with 403. The `axle_config_sync_item_capabilities` filter changes what an item needs. WP-CLI is not limited. If an undo includes a kind of setting that is switched off on the Track tab, it stops with a message instead of skipping it.
+People with the `manage_options` capability (network admins on multisite). On top of that, each kind of item needs its own capability to be listed, applied or undone: `manage_options` for options, `edit_theme_options` for theme mods, widgets, menus and navigation, `promote_users` and `edit_users` for roles, `manage_woocommerce` for WooCommerce. Items a person may not change are left out of their lists. History then says "and N items you cannot see" and offers no Undo for that change set, and an undo through REST or an ability-free client is refused with 403. The `axle_config_sync_item_capabilities` filter changes what an item needs. WP-CLI is not limited, with or without `--user`. If an undo includes a kind of setting that is switched off on the Track tab, it stops with a message instead of skipping it.
 
 = Does it work on multisite? =
 
@@ -249,3 +249,8 @@ GitHub pull requests (optional): it is off until you define a GitHub token in wp
 
 = 1.0.0 =
 * First release.
+
+== Upgrade Notice ==
+
+= 1.3.1 =
+The default folder for the settings files moves to wp-content/uploads/axle-config-sync/. A site that already uses wp-content/axle-config keeps it. Network admins only by default on multisite.

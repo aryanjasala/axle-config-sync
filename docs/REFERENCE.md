@@ -39,6 +39,7 @@ Where it lives:
 - An install that already has `wp-content/axle-config` and no folder in uploads keeps using the old folder, so an update never loses files.
 - Uploads is often left out of git. To keep the files in a repository, use `define( 'AXLE_CONFIG_SYNC_DIR', '/srv/repo/config' );` in wp-config.php. Choose a path outside the web root if you can.
 - `axle_config_sync_directory` filters the path.
+- The constant and the filter need a full path that starts with a slash or a drive letter. A relative path is ignored, the default folder is used and the Status tab names the value, because a relative path would point somewhere else for each request.
 - When both the new folder and the old `wp-content/axle-config` exist, only the new one is read. The old one is ignored. The Status tab says so in a notice with both paths, and `wp axle-config-sync env` prints the old path on the `ignored` row (empty when there is nothing to ignore). To go on with the old folder, set `AXLE_CONFIG_SYNC_DIR` to its path.
 
 | Folder | Single site | Multisite |
@@ -88,7 +89,7 @@ JSON already tells integers from numeric strings, and booleans and `null` from e
 - An array that uses a tag key itself is wrapped in `{"$array":{...}}`.
 - Map keys are sorted and output is pretty-printed, so git diffs stay small.
 
-Files are never passed to `unserialize()` or `maybe_unserialize()`. A serialized PHP object in a file is written to the site as a plain string.
+Config Sync's own files are never passed to `unserialize()` or `maybe_unserialize()`. A serialized PHP object in one of them is written to the site as a plain string. Only the WP-CFM import calls `unserialize()`, on the values of a WP-CFM bundle, with `allowed_classes` set to false. A value that holds an object is refused with a reason.
 
 ## Three-way status
 
@@ -359,7 +360,6 @@ Options only: theme mods, widgets, menus, navigation and roles are not locked, a
 | `axle_config_sync_record_limit` | `int $limit` | 300 (10 to 2000): different options one recording keeps |
 | `axle_config_sync_record_ignore` | `bool $ignore, string $option` | true for transients, counters, timestamps and never-sync options |
 | `axle_config_sync_record_patterns` | `array $patterns, string[] $names` | the suggested patterns |
-| `axle_config_sync_record_tracked` | `string[] $patterns, int $user_id` |
 | `axle_config_sync_check_enabled` | `bool $enabled` | off until pages are named on the Track tab |
 | `axle_config_sync_check_auto_undo` | `bool $auto_undo` | true: a failed check undoes the change set |
 | `axle_config_sync_check_urls` | `string[] $urls` | the saved pages, as paths on this site |
@@ -430,6 +430,7 @@ add_filter( 'axle_config_sync_capability', fn () => 'manage_options' );
 | `axle_config_sync_lock_passed` | `string $option, int $user_id` |
 | `axle_config_sync_record_started` | `int $user_id` |
 | `axle_config_sync_record_stopped` | `string[] $options, int $user_id` |
+| `axle_config_sync_record_tracked` | `string[] $patterns, int $user_id` |
 | `axle_config_sync_checked` | `array $check, int $changeset` |
 | `axle_config_sync_auto_undone` | `int $undo_id, int $changeset, string[] $pages` |
 | `axle_config_sync_lock_override_granted` | `string $option, int $until, int $user_id` |
@@ -496,7 +497,7 @@ Every screen, REST route and ability needs the `axle_config_sync_capability` cap
 | Roles | `promote_users` and `edit_users` |
 | WooCommerce shipping and tax | `manage_woocommerce` |
 
-`axle_config_sync_item_capabilities` changes what one item needs, such as giving a role access to menus. Items the person may not see are left out of the lists and the preview, and cannot be exported or applied. History and the `list-changesets` ability show the rows that hold such an item with only the IDs the person may see and a count (`hidden_items`, shown as "and N items you cannot see"). No Undo button is shown for those rows. Undo of a change set that holds such an item is refused with 403 before anything is written. WP-CLI and cron are not limited. On multisite WordPress lets only network admins edit users, so roles stay with them even when the filter gives the plugin to site admins.
+`axle_config_sync_item_capabilities` changes what one item needs, such as giving a role access to menus. Items the person may not see are left out of the lists and the preview, and cannot be exported or applied. History and the `list-changesets` ability show the rows that hold such an item with only the IDs the person may see and a count (`hidden_items`, shown as "and N items you cannot see"). No Undo button is shown for those rows. Undo of a change set that holds such an item is refused with 403 before anything is written. WP-CLI (with or without `--user`) and cron are not limited. On multisite WordPress lets only network admins edit users, so roles stay with them even when the filter gives the plugin to site admins.
 
 ## Abilities (WordPress 6.9+)
 
