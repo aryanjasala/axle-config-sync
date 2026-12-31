@@ -489,6 +489,7 @@ final class PermissionsFollowUpTest extends SyncTestCase {
 	}
 
 	public function test_a_pattern_that_reaches_the_menu_locations_needs_the_menus_capability(): void {
+		Functions\when( 'wp_get_nav_menus' )->justReturn( array() );
 		$this->providers = array(
 			'memory' => $this->provider,
 			'menus'  => new Menus(),
@@ -666,5 +667,101 @@ final class PermissionsFollowUpTest extends SyncTestCase {
 		$notice    = $this->run_handler( array( $page, 'handle_drift_notify' ) );
 		$this->assertNotSame( 'error', $notice['type'] );
 		$_POST = array();
+	}
+
+	/**
+	 * Switches on an options provider that needs promote_users, as a site can with a filter.
+	 */
+	private function with_restricted_options(): void {
+		$options               = new RestrictedProvider();
+		$options->providerName = 'options';
+		$options->store        = array();
+		$this->providers       = array(
+			'memory'  => $this->provider,
+			'options' => $options,
+		);
+		$this->engine          = $this->build_engine();
+	}
+
+	public function test_the_track_form_keeps_the_tracked_options_of_a_person_who_may_not_use_options(): void {
+		$this->with_restricted_options();
+		Functions\when( 'sanitize_textarea_field' )->returnArg();
+		Functions\when( 'sanitize_key' )->returnArg();
+		$this->engine->rules()->save( array( 'options' => array( 'saved_opt' ) ) );
+		$this->lose( 'promote_users' );
+
+		$_POST  = array( 'options' => 'new_opt' );
+		$notice = $this->run_handler( array( $this->page(), 'handle_track' ) );
+		$_POST  = array();
+
+		$this->assertNotNull( $notice );
+		$this->assertSame( array( 'saved_opt' ), $this->engine->rules()->all()['options'] );
+	}
+
+	public function test_a_name_that_cleaning_changes_is_refused_with_the_cleaned_form(): void {
+		Functions\when( 'sanitize_textarea_field' )->returnArg();
+		Functions\when( 'sanitize_key' )->returnArg();
+
+		$_POST  = array( 'options' => 'odd/name' );
+		$notice = $this->run_handler( array( $this->page(), 'handle_track' ) );
+		$_POST  = array();
+
+		$this->assertSame( 'error', $notice['type'] );
+		$this->assertStringContainsString( 'oddname', $notice['message'] );
+		$this->assertSame( array(), $this->engine->rules()->all()['options'] );
+	}
+
+	public function test_picking_recording_and_the_lock_need_the_options_capability(): void {
+		$this->with_restricted_options();
+		Functions\when( 'sanitize_key' )->returnArg();
+		$this->lose( 'promote_users' );
+		$page = $this->page();
+
+		foreach ( array( 'handle_track_add', 'handle_record_start', 'handle_record_stop', 'handle_record_clear', 'handle_record_track', 'handle_lock_settings' ) as $handler ) {
+			$_POST  = array( 'names' => array( 'some_plugin_opt' ) );
+			$notice = $this->run_handler( array( $page, $handler ) );
+			$this->assertSame( 'error', $notice['type'], $handler );
+		}
+		$_POST = array();
+		$this->assertSame( array(), $this->engine->rules()->all()['options'] );
+	}
+
+	public function test_the_expected_list_takes_item_ids_and_patterns_only(): void {
+		$drift = new Drift( $this->engine );
+
+		$this->assertSame( 'memory/editor', $drift->expectable( 'memory/editor' ) );
+		$this->assertSame( 'memory/*', $drift->expectable( 'memory/*' ) );
+		foreach ( array( '../../wp-config', '/etc/passwd', 'memory//x', 'roles/../../x', '', 'memory/..' ) as $bad ) {
+			$this->assertNull( $drift->expectable( $bad ), $bad );
+		}
+
+		$drift->expect( array( '../../wp-config', 'memory/editor' ) );
+		$this->assertSame( array( 'memory/editor' ), $drift->settings()['expected'] );
+	}
+
+	public function test_the_expect_link_refuses_a_path_instead_of_storing_it(): void {
+		Functions\when( 'check_admin_referer' )->justReturn( true );
+		$_GET   = array( 'item' => '../../wp-config' );
+		$notice = $this->run_handler( array( $this->page(), 'handle_drift_expect_link' ) );
+		$_GET   = array();
+
+		$this->assertSame( 'error', $notice['type'] );
+		$this->assertSame( array(), ( new Drift( $this->engine ) )->settings()['expected'] );
+	}
+
+	public function test_a_pattern_needs_every_item_it_covers_to_allow_the_person(): void {
+		Filters\expectApplied( 'axle_config_sync_item_capabilities' )->zeroOrMoreTimes()->andReturnUsing(
+			static function ( $caps, $id ) {
+				return 'memory/editor' === $id ? array_merge( (array) $caps, array( 'extra_cap' ) ) : $caps;
+			}
+		);
+
+		$this->assertFalse( $this->engine->may_pattern( 'memory/*' ) );
+		$this->assertFalse( $this->engine->may_pattern( 'mem*' ) );
+		$this->assertFalse( $this->engine->may( 'memory/editor' ) );
+
+		$this->has[] = 'extra_cap';
+		$engine      = $this->build_engine();
+		$this->assertTrue( $engine->may_pattern( 'memory/*' ) );
 	}
 }

@@ -119,6 +119,13 @@ final class Engine {
 	private ?array $core_names = null;
 
 	/**
+	 * Every known item ID, for the per-item check of a pattern.
+	 *
+	 * @var string[]|null
+	 */
+	private ?array $pattern_ids = null;
+
+	/**
 	 * Sets up the engine.
 	 *
 	 * @param Directory  $directory  The config directory.
@@ -399,8 +406,9 @@ final class Engine {
 		}
 
 		if ( $has_file ) {
-			$file           = $this->env->apply( $id, $entry['value'] );
-			$hashes['file'] = Codec::hash( Secrets::fingerprint_all( $file, $live, $on_site ) );
+			$file = $this->env->apply( $id, $entry['value'] );
+			// A plain value in the file that looks like a secret is masked like the site side, so equal values hash the same.
+			$hashes['file'] = Codec::hash( $this->secrets->mask( $id, Secrets::fingerprint_all( $file, $live, $on_site ) ) );
 			foreach ( Secrets::unresolved( $file ) as $name ) {
 				$warnings[] = Messages::get( 'secret_kept', $name, 'AXLE_SECRET_' . $name );
 			}
@@ -738,7 +746,7 @@ final class Engine {
 		}
 
 		$this->write_manifest( $owners );
-		if ( null === $this->directory->read( Rules::FILE ) ) {
+		if ( null === $this->directory->read( Rules::FILE ) || ( $this->rules->pending() && ! $this->directory->overridden() ) ) {
 			$this->rules->write_file( true );
 		}
 
@@ -802,6 +810,13 @@ final class Engine {
 			$result = $this->export( $ids, $folder, $only_known );
 			if ( is_wp_error( $result ) ) {
 				return $result;
+			}
+
+			// A zip with only the manifest and the rules would look like a good export.
+			if ( ! $result['written'] ) {
+				$reason = $result['refused'] ? ' ' . (string) reset( $result['refused'] ) : '';
+
+				return new \WP_Error( 'axle_config_sync_nothing_exported', Messages::get( 'nothing_exported' ) . $reason, array( 'status' => 400 ) );
 			}
 
 			$zip = new \ZipArchive();
@@ -1187,7 +1202,8 @@ final class Engine {
 					}
 					continue;
 				}
-				$id = $this->registry->id_for_file( $relative );
+				// A file of a provider that is switched off can still hold a secret in git.
+				$id = $this->registry->id_for_file( $relative, true );
 				if ( null === $id || ! array_key_exists( 'value', $data ) ) {
 					continue;
 				}
@@ -1304,7 +1320,7 @@ final class Engine {
 		}
 
 		$this->write_manifest( $owners );
-		if ( null === $this->directory->read( Rules::FILE ) ) {
+		if ( null === $this->directory->read( Rules::FILE ) || ( $this->rules->pending() && ! $this->directory->overridden() ) ) {
 			$this->rules->write_file( true );
 		}
 
@@ -1671,6 +1687,16 @@ final class Engine {
 				if ( ! $this->person_has( $this->capabilities_for( $provider, $probe ) ) ) {
 					return false;
 				}
+			}
+		}
+
+		// A site can protect one item with its own capability, so every known item the pattern covers has to allow the person too.
+		if ( null === $this->pattern_ids ) {
+			$this->pattern_ids = $this->ids();
+		}
+		foreach ( $this->pattern_ids as $id ) {
+			if ( Rules::matches( $id, $pattern ) && ! $this->may( $id ) ) {
+				return false;
 			}
 		}
 

@@ -9,6 +9,7 @@ namespace AryanX\Axle\ConfigSync\Tests\Unit;
 
 use AryanX\Axle\ConfigSync\Lock;
 use Brain\Monkey\Actions;
+use Brain\Monkey\Filters;
 use Brain\Monkey\Functions;
 
 defined( 'AryanX\Axle\ConfigSync\PLUGIN_FILE' ) || define( 'AryanX\Axle\ConfigSync\PLUGIN_FILE', '/tmp/axle-config-sync.php' );
@@ -211,6 +212,61 @@ final class LockAccessTest extends SyncTestCase {
 		$this->has = array( 'manage_options' );
 		$lock->enqueue_admin( 'options-general.php' );
 		$this->assertNotEmpty( $loaded );
+	}
+
+	public function test_the_wall_loads_on_a_plugin_screen_only_when_a_script_there_uses_the_rest_api(): void {
+		$loaded = array();
+		Functions\when( 'plugins_url' )->returnArg();
+		Functions\when( 'wp_enqueue_style' )->justReturn( true );
+		Functions\when( 'wp_localize_script' )->justReturn( true );
+		Functions\when( 'admin_url' )->returnArg();
+		Functions\when( 'wp_create_nonce' )->justReturn( 'n' );
+		Functions\when( 'wp_enqueue_script' )->alias(
+			static function ( $handle ) use ( &$loaded ) {
+				if ( false !== strpos( $handle, '-wall' ) ) {
+					$loaded[] = $handle;
+				}
+			}
+		);
+		$scripts             = new \stdClass();
+		$scripts->queue      = array( 'jquery' );
+		$scripts->registered = array(
+			'jquery'      => (object) array( 'deps' => array() ),
+			'acme-page'   => (object) array( 'deps' => array( 'acme-lib' ) ),
+			'acme-lib'    => (object) array( 'deps' => array( 'wp-api-fetch' ) ),
+			'wp-api-fetch' => (object) array( 'deps' => array() ),
+		);
+		Functions\when( 'wp_scripts' )->justReturn( $scripts );
+		$lock = $this->lock();
+
+		$lock->enqueue_wall_for_fetch( 'index.php' );
+		$this->assertSame( array(), $loaded, 'A screen with no REST script loads nothing.' );
+
+		$scripts->queue = array( 'acme-page' );
+		$lock->enqueue_wall_for_fetch( 'toplevel_page_acme' );
+		$this->assertCount( 1, $loaded, 'A script that depends on wp-api-fetch brings the wall.' );
+
+		$loaded = array();
+		$lock->enqueue_wall_for_fetch( 'options-general.php' );
+		$this->assertSame( array(), $loaded, 'The settings screens have their own call.' );
+	}
+
+	public function test_the_lock_status_names_only_the_options_the_person_may_see(): void {
+		Filters\expectApplied( 'axle_config_sync_item_capabilities' )->zeroOrMoreTimes()->andReturnUsing(
+			static function ( $caps, $id ) {
+				return 'options/blogname' === $id ? array_merge( (array) $caps, array( 'extra_cap' ) ) : $caps;
+			}
+		);
+		$lock = $this->lock();
+
+		$status = $lock->status();
+		$this->assertSame( array(), $status['managed'] );
+		$this->assertSame( 1, $status['hidden'] );
+
+		$this->has[] = 'extra_cap';
+		$status       = $lock->status();
+		$this->assertSame( array( 'blogname' ), $status['managed'] );
+		$this->assertSame( 0, $status['hidden'] );
 	}
 
 	public function test_a_person_with_manage_options_still_gets_the_managed_answer(): void {

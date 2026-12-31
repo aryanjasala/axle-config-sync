@@ -62,7 +62,7 @@ final class Messages {
 			/* translators: 1: secret name, 2: constant name. */
 			'secret_missing'     => __( 'Secret %1$s is not set on this site and there is no live value to keep. Define %2$s in wp-config.php or the environment.', 'axle-config-sync' ),
 			/* translators: %s: theme folder name. */
-			'inactive_theme'     => __( 'Theme "%s" is not the active theme. Pick "Apply to an inactive theme" to apply it anyway.', 'axle-config-sync' ),
+			'inactive_theme'     => __( 'Theme "%s" is not the active theme. Tick "Apply to an inactive theme too", or pass --inactive-theme in WP-CLI, to apply it anyway.', 'axle-config-sync' ),
 			/* translators: 1: plugin, 2: version in the files, 3: version here. */
 			'plugin_version'     => __( 'Exported with %1$s %2$s, this site runs %3$s. Its settings may have changed shape.', 'axle-config-sync' ),
 			/* translators: %s: plugin. */
@@ -75,6 +75,9 @@ final class Messages {
 			'dangerous'          => __( 'These items are dangerous changes: %s. Confirm you read them (or pass --allow-dangerous / allow_dangerous) to apply them.', 'axle-config-sync' ),
 			/* translators: 1: item IDs, 2: change set ID. */
 			'rollback_stuck'     => __( 'These items could not be put back and may hold the new value: %1$s. The values from before are kept in change set #%2$d.', 'axle-config-sync' ),
+			'nothing_exported'   => __( 'No file was written, so there is nothing to download.', 'axle-config-sync' ),
+			/* translators: %s: item IDs. */
+			'changed_since_cli'  => __( 'These items changed after this apply, so undoing would overwrite newer changes: %s. Use --force to undo them.', 'axle-config-sync' ),
 			'nothing'            => __( 'Nothing to apply: the chosen items are in sync or blocked.', 'axle-config-sync' ),
 			/* translators: %s: item IDs. */
 			'changed_since'      => __( 'These items changed after this apply, so undoing would overwrite newer changes: %s. Use "Undo anyway" to undo them.', 'axle-config-sync' ),
@@ -144,6 +147,10 @@ final class Messages {
 			'lock_frozen'        => __( 'Axle Read-Only Mode has frozen this site, so a managed setting cannot be released now.', 'axle-config-sync' ),
 			/* translators: 1: option name, 2: time the window ends. */
 			'lock_released'      => __( 'You can change %1$s here until %2$s. The change is logged, and the setting is left out of drift reports until the next deploy puts the file value back.', 'axle-config-sync' ),
+			/* translators: 1: what was typed, 2: the name after cleaning. */
+			'name_cleaned'       => __( '"%1$s" has characters an option name cannot have. Use "%2$s" if that is the name you mean. Nothing was saved.', 'axle-config-sync' ),
+			'rules_withheld'     => __( 'Saved on this site only: the config directory may be public, so config-sync.json was not written. See the Status tab.', 'axle-config-sync' ),
+			'rules_unwritable'   => __( 'Saved on this site only: the config directory cannot be written.', 'axle-config-sync' ),
 			/* translators: %s: capabilities. */
 			'dangerous_role'     => __( 'Role gains %s.', 'axle-config-sync' ),
 			'dangerous_change'   => __( 'This setting is on the dangerous list. A wrong value can lock people out or break the site.', 'axle-config-sync' ),

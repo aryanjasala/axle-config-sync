@@ -41,6 +41,13 @@ final class Rules {
 	private bool $withheld = false;
 
 	/**
+	 * Whether the last write failed because the folder cannot be written.
+	 *
+	 * @var bool
+	 */
+	private bool $unwritable = false;
+
+	/**
 	 * Sets up the rules.
 	 *
 	 * @param Directory $directory The config directory.
@@ -59,10 +66,16 @@ final class Rules {
 			return $this->rules;
 		}
 
-		$saved = $this->directory->read_json( self::FILE );
-		if ( null === $saved ) {
-			$settings = get_option( Settings::OPTION, array() );
-			$saved    = is_array( $settings ) && isset( $settings['rules'] ) && is_array( $settings['rules'] ) ? $settings['rules'] : array();
+		$text     = $this->directory->read( self::FILE );
+		$settings = get_option( Settings::OPTION, array() );
+		$copy     = is_array( $settings ) && isset( $settings['rules'] ) && is_array( $settings['rules'] ) ? $settings['rules'] : null;
+		$saved    = null === $text ? null : Codec::from_json( $text );
+
+		// A save that could not reach the file wins on this site until the file changes. Then the file, and git with it, wins again.
+		if ( null !== $copy && isset( $settings['rules_pending'] ) && md5( (string) $text ) === $settings['rules_pending'] ) {
+			$saved = $copy;
+		} elseif ( null === $saved ) {
+			$saved = $copy ?? array();
 		}
 
 		$this->rules = self::clean( $saved );
@@ -152,12 +165,27 @@ final class Rules {
 		$rules       = self::clean( $rules );
 		$this->rules = $rules;
 
-		$settings          = get_option( Settings::OPTION, array() );
-		$settings          = is_array( $settings ) ? $settings : array();
-		$settings['rules'] = $rules;
+		$settings                  = get_option( Settings::OPTION, array() );
+		$settings                  = is_array( $settings ) ? $settings : array();
+		$settings['rules']         = $rules;
+		$settings['rules_pending'] = md5( (string) $this->directory->read( self::FILE ) );
 		update_option( Settings::OPTION, $settings );
 
 		return $this->write_file();
+	}
+
+	/**
+	 * Why the last save is only on this site, as a sentence. Empty when the
+	 * file was written.
+	 *
+	 * @return string
+	 */
+	public function saved_note(): string {
+		if ( $this->withheld ) {
+			return Messages::get( 'rules_withheld' );
+		}
+
+		return $this->unwritable ? Messages::get( 'rules_unwritable' ) : '';
 	}
 
 	/**
@@ -177,9 +205,11 @@ final class Rules {
 	 * @return bool
 	 */
 	public function write_file( bool $checked = false ): bool {
-		$rules          = $this->all();
-		$this->withheld = false;
+		$rules            = $this->all();
+		$this->withheld   = false;
+		$this->unwritable = false;
 		if ( ! $this->directory->ensure() ) {
+			$this->unwritable = true;
 			return false;
 		}
 
@@ -194,7 +224,30 @@ final class Rules {
 			$data['owners'] = new \stdClass();
 		}
 
-		return $this->directory->write( self::FILE, Codec::to_json( $data ) );
+		if ( ! $this->directory->write( self::FILE, Codec::to_json( $data ) ) ) {
+			$this->unwritable = true;
+			return false;
+		}
+
+		// A copy for a zip or another folder says nothing about the real file.
+		$settings = get_option( Settings::OPTION, array() );
+		if ( ! $this->directory->overridden() && is_array( $settings ) && isset( $settings['rules_pending'] ) ) {
+			unset( $settings['rules_pending'] );
+			update_option( Settings::OPTION, $settings );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Whether a save is waiting to be written to config-sync.json.
+	 *
+	 * @return bool
+	 */
+	public function pending(): bool {
+		$settings = get_option( Settings::OPTION, array() );
+
+		return is_array( $settings ) && isset( $settings['rules_pending'] );
 	}
 
 	/**

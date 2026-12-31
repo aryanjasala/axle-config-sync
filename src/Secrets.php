@@ -131,8 +131,9 @@ final class Secrets {
 	 */
 	public static function looks_credential_shaped( string $value ): bool {
 		$patterns = array(
-			'#[a-z][a-z0-9+.\-]*://[^/\s:@]+:[^/\s@]+@#i',
-			'#\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=\-]{8,}#i',
+			'#[a-z][a-z0-9+.\-]*://[^/\s:@"\'<>,?\#\\\\]+:[^/\s@"\'<>,?\#\\\\]+@#i',
+			// A bearer token has a digit and 16 or more characters, so "Bearer certificates" is only words.
+			'#\bbearer\s+(?=[A-Za-z0-9._~+/=\-]*[0-9])[A-Za-z0-9._~+/=\-]{16,}#i',
 			'#\beyJ[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]{2,}\.[A-Za-z0-9_\-]*#',
 			'#\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}#',
 			'#\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}#',
@@ -145,6 +146,29 @@ final class Secrets {
 		);
 		foreach ( $patterns as $pattern ) {
 			if ( 1 === preg_match( $pattern, $value ) ) {
+				return true;
+			}
+		}
+
+		return self::has_basic_header( $value );
+	}
+
+	/**
+	 * Whether a value holds "Basic <base64>" that decodes to user:password.
+	 * "Basic information" is only words, so the token must decode to printable
+	 * text with a colon.
+	 *
+	 * @param string $value Leaf value.
+	 * @return bool
+	 */
+	private static function has_basic_header( string $value ): bool {
+		if ( ! preg_match_all( '#\bbasic\s+([A-Za-z0-9+/]{8,}={0,2})(?![A-Za-z0-9+/=])#i', $value, $matches ) ) {
+			return false;
+		}
+
+		foreach ( $matches[1] as $token ) {
+			$decoded = base64_decode( $token, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Only tested for a user:password shape, never used.
+			if ( false !== $decoded && 1 === preg_match( '#^[\x20-\x7E]*:[\x20-\x7E]*$#', $decoded ) ) {
 				return true;
 			}
 		}

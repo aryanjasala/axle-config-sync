@@ -97,6 +97,7 @@ final class Lock implements Service {
 		add_action( 'admin_post_' . self::ACTION, array( $this, 'handle_override' ) );
 		add_action( 'admin_notices', array( $this, 'notices' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin' ) );
+		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_wall_for_fetch' ), 999 );
 		add_action( 'customize_controls_enqueue_scripts', array( $this, 'enqueue_customizer' ) );
 		add_action( 'enqueue_block_editor_assets', array( $this, 'enqueue_wall' ) );
 	}
@@ -723,13 +724,18 @@ final class Lock implements Service {
 	/**
 	 * The lock as data, for REST, the ability and WP-CLI.
 	 *
-	 * @return array{environment: string, locking: bool, enabled: bool, managed: string[], overrides: array, released: string[]}
+	 * @return array{environment: string, locking: bool, enabled: bool, managed: string[], overrides: array, released: string[], hidden: int}
 	 */
 	public function status(): array {
-		$now  = time();
-		$open = array();
+		$now    = time();
+		$open   = array();
+		$hidden = 0;
 		foreach ( $this->overrides() as $name => $entry ) {
 			if ( $entry['until'] > $now ) {
+				if ( ! $this->engine->may( 'options/' . $name ) ) {
+					++$hidden;
+					continue;
+				}
 				$open[] = array(
 					'option' => $name,
 					'until'  => $entry['until'],
@@ -737,13 +743,32 @@ final class Lock implements Service {
 			}
 		}
 
+		// Only the options this person may see are named. The rest are counted.
+		$managed = array();
+		foreach ( $this->managed_names() as $name ) {
+			if ( $this->engine->may( 'options/' . $name ) ) {
+				$managed[] = $name;
+			} else {
+				++$hidden;
+			}
+		}
+		$released = array();
+		foreach ( array_keys( $this->released() ) as $name ) {
+			if ( $this->engine->may( 'options/' . $name ) ) {
+				$released[] = (string) $name;
+			} else {
+				++$hidden;
+			}
+		}
+
 		return array(
 			'environment' => AxleUi::environment_type(),
 			'locking'     => $this->enabled() && $this->production(),
 			'enabled'     => $this->enabled(),
-			'managed'     => $this->managed_names(),
+			'managed'     => $managed,
 			'overrides'   => $open,
-			'released'    => array_keys( $this->released() ),
+			'released'    => $released,
+			'hidden'      => $hidden,
 		);
 	}
 
@@ -877,6 +902,45 @@ final class Lock implements Service {
 
 		$this->enqueue_wall();
 		$this->enqueue_script( 'settings' );
+	}
+
+	/**
+	 * Loads the wall on another admin screen only when a script there saves
+	 * through the REST API, so the refusal of a managed setting has its button.
+	 * The dashboard and the post lists load nothing extra.
+	 *
+	 * @param mixed $hook Admin page hook suffix.
+	 */
+	public function enqueue_wall_for_fetch( $hook ): void {
+		if ( ! is_string( $hook ) || in_array( $hook, self::SETTINGS_SCREENS, true ) || ! self::fetch_queued() ) {
+			return;
+		}
+
+		$this->enqueue_wall();
+	}
+
+	/**
+	 * Whether a queued script is, or depends on, wp-api-fetch.
+	 *
+	 * @return bool
+	 */
+	private static function fetch_queued(): bool {
+		$scripts = wp_scripts();
+		$seen    = array();
+		$todo    = array_diff( (array) $scripts->queue, array( AxleUi::HANDLE . '-wall' ) );
+		while ( $todo ) {
+			$handle = (string) array_pop( $todo );
+			if ( 'wp-api-fetch' === $handle ) {
+				return true;
+			}
+			if ( isset( $seen[ $handle ] ) || ! isset( $scripts->registered[ $handle ] ) ) {
+				continue;
+			}
+			$seen[ $handle ] = true;
+			$todo            = array_merge( $todo, (array) $scripts->registered[ $handle ]->deps );
+		}
+
+		return false;
 	}
 
 	/**

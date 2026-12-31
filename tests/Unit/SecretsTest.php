@@ -179,4 +179,28 @@ final class SecretsTest extends SyncTestCase {
 			$this->assertFalse( Secrets::detect( 'options/myplug_note', '', $value ), $value );
 		}
 	}
+
+	public function test_ordinary_words_after_basic_or_bearer_are_not_credentials(): void {
+		foreach ( array( 'Basic information about us', 'Basic shipping', 'Basic Services', 'The basic principles of design', 'Basic subscription', 'Bearer certificates', 'Learn the basic principles of cooking' ) as $value ) {
+			$this->assertFalse( Secrets::looks_credential_shaped( $value ), $value );
+			$this->assertFalse( Secrets::detect( 'options/blogdescription', '', $value ), $value );
+		}
+	}
+
+	public function test_a_basic_header_that_decodes_to_user_and_password_is_a_credential(): void {
+		$header = 'Authorization: Basic ' . base64_encode( 'user:pass' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- Built here so no literal credential sits in the test.
+
+		$this->assertTrue( Secrets::looks_credential_shaped( $header ) );
+		$this->assertTrue( Secrets::looks_credential_shaped( 'Basic information, then ' . substr( $header, 15 ) ), 'Every match is checked, not only the first.' );
+		$this->assertTrue( Secrets::looks_credential_shaped( 'Bearer ' . 'abcd1234' . 'efgh5678' ) );
+		$this->assertFalse( Secrets::looks_credential_shaped( 'Bearer ' . 'abcdefgh' . 'ijklmnop' ), 'No digit, so only words.' );
+	}
+
+	public function test_a_url_followed_by_an_email_address_is_not_a_credential(): void {
+		foreach ( array( '{"url":"https://example.com","email":"me@example.com"}', '<a href="https://example.com"><b>Mail:me@x.com</b></a>', 'https://example.com:8080?mail=a@b.com' ) as $value ) {
+			$this->assertFalse( Secrets::looks_credential_shaped( $value ), $value );
+		}
+		$this->assertTrue( Secrets::looks_credential_shaped( 'mysql://root:dbpass@host/db' ) );
+		$this->assertTrue( Secrets::looks_credential_shaped( 'postgres://u:pw@db.internal:5432/x' ) );
+	}
 }
