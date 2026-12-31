@@ -1159,7 +1159,7 @@ final class Engine {
 	 * Secrets in plain text in the files, for `secrets check` and Site Health.
 	 *
 	 * @param string $dir Another folder, or empty for the config directory.
-	 * @return array<int, array{file: string, pointer: string}>
+	 * @return array<int, array{id: string, file: string, pointer: string}>
 	 */
 	public function scan_secrets( string $dir = '' ): array {
 		if ( '' !== $dir ) {
