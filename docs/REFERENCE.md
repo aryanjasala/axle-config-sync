@@ -39,6 +39,7 @@ Where it lives:
 - An install that already has `wp-content/axle-config` and no folder in uploads keeps using the old folder, so an update never loses files.
 - Uploads is often left out of git. To keep the files in a repository, use `define( 'AXLE_CONFIG_SYNC_DIR', '/srv/repo/config' );` in wp-config.php. Choose a path outside the web root if you can.
 - `axle_config_sync_directory` filters the path.
+- When both the new folder and the old `wp-content/axle-config` exist, only the new one is read. The old one is ignored. The Status tab says so in a notice with both paths, and `wp axle-config-sync env` prints the old path on the `ignored` row (empty when there is nothing to ignore). To go on with the old folder, set `AXLE_CONFIG_SYNC_DIR` to its path.
 
 | Folder | Single site | Multisite |
 | --- | --- | --- |
@@ -48,7 +49,7 @@ Where it lives:
 
 `axle_config_sync_site_directory` filters the `sites/<blog_id>` part. It also sets each site's folder in the pull request path in the repository, on every multisite.
 
-nginx ignores `.htaccess`. An export (screen or WP-CLI) is refused while the probe says the directory is served. On nginx an export from the screen is also refused while the check could not confirm that the folder is blocked, so values are not written to a public URL by guesswork. In that case WP-CLI prints a warning and goes on. `axle_config_sync_refuse_when_served` turns the refusal off, for a site where the rule is already in place. Only the answers 401, 403, 404 and 410 count as blocked. A redirect, a server error or a maintenance page counts as unconfirmed. The screen and Site Health request a probe file (`reachability-check.json`, the same type as the real files) over HTTP without sending cookies or following redirects, cache the answer for an hour, and show the result:
+nginx ignores `.htaccess`. An export (screen or WP-CLI) is refused while the probe says the directory is served. On nginx an export from the screen is also refused while the check could not confirm that the folder is blocked, so values are not written to a public URL by guesswork. In that case WP-CLI prints a warning and goes on. `axle_config_sync_refuse_when_served` turns the refusal off, for a site where the rule is already in place. Only the answers 401, 403, 404 and 410 count as blocked. A redirect, a server error or a maintenance page counts as unconfirmed. The screen and Site Health request a probe file (`reachability-check.json`, the same type as the real files) over HTTP without sending cookies or following redirects, cache the answer for an hour, and show the result. The check uses `https` when the site is served over it, even when WordPress built an `http` URL for the uploads folder, and `https_local_ssl_verify` decides whether the certificate is verified. The cached answer belongs to the folder in use, so a new folder, or the same site after a move, is checked afresh, and "Check again" clears it:
 
 | Result | Screen | Site Health |
 | --- | --- | --- |
@@ -58,7 +59,7 @@ nginx ignores `.htaccess`. An export (screen or WP-CLI) is refused while the pro
 | Not confirmed, other servers | Notice with the rule | Good, with a note |
 | Directory outside the web root | Nothing to check | Good |
 
-Add this to the `server` block of the site config, then reload nginx and use "Check again" (or `wp transient delete axle_config_sync_reachable`). On multisite with the default folder the rule is a regular expression that covers every site:
+Add this to the `server` block of the site config, then reload nginx and use "Check again". On multisite with the default folder the rule is a regular expression that covers every site, with or without the `sites/` part:
 
 ```nginx
 location ^~ /wp-content/uploads/axle-config-sync/ {
@@ -68,7 +69,7 @@ location ^~ /wp-content/uploads/axle-config-sync/ {
 ```
 
 ```nginx
-location ~ ^/wp-content/uploads/(sites/[0-9]+/)?axle-config-sync/ {
+location ~ ^/wp-content/uploads/((?:sites/)?[0-9]+/)?axle-config-sync/ {
 	deny all;
 	return 404;
 }
@@ -110,6 +111,7 @@ A value a sanitize callback changes on the way in is "applied with changes" and 
 A setting has drifted when its site side moved after the last export or apply: the states "Changed on site" and "Conflict". A file that changed in git is not drift. The next deploy from the files would overwrite a drifted setting, which is the point of watching.
 
 - A check runs daily by WP-Cron (`axle_config_sync_drift_check`, schedule `axle_config_sync_drift_schedule`), from **Settings > Config Sync > Drift**, with `wp axle-config-sync drift --check`, or through the filters below. It stores the drifted items and the hash of each value, so a value that changes again counts as new drift.
+- A person sees, counts and is told about only the drifted items they may change (see [Who can do what](#who-can-do-what)). A check run by a person who cannot see an item keeps its stored entry, so the next daily run does not report it as new.
 - New drift raises a notice on the Config Sync screens for people who can apply (dismiss it per user, until something else drifts), a Site Health test, and, when you turn them on, an email and a webhook. Each new drift is sent once. Email and webhook are off by default.
 - The email and the webhook carry the item, the value in the files and on the site (secrets masked as `{"$secret":"NAME"}`, long values cut), and who changed it. The webhook gets a JSON `POST` from `wp_safe_remote_post`, so it must be a public http or https URL. The pull request feature (off until you define a GitHub token) is the only other call to another server; see External services in the readme.
 - A change to a setting that is covered by the tracking rules records the user ID, the time and where it came from (admin, WP-CLI, cron, REST) in `axle_config_sync_drift_actors`. The hook leaves at once for every other option. The plugin's own apply, undo and export are never recorded. When Activity Log with Undo is active and has an entry for the option, its user and time are used instead. Changes to menus, navigation and widgets are recorded per provider; a change that happened before the item was last synced is ignored.
@@ -293,7 +295,7 @@ These need "I have read this" on the screen, `--allow-dangerous` on the CLI, or 
 
 Apply order: roles, options, theme mods, menus, navigation, widgets, WooCommerce shipping with classes before zones, WooCommerce tax (`axle_config_sync_apply_order`), so menu references resolve before widgets point at them. Values are written through `update_option`, `set_theme_mod`, `wp_update_nav_menu_item`, `wp_insert_post` and `WP_Roles`, so sanitize callbacks and plugin hooks run.
 
-Each apply stores a change set (table `{prefix}axle_config_sync_changesets`) with every item's value before and after. If a write throws, the items already written are restored and the change set is marked rolled back. When an item cannot be restored either, the error names it and the change set that keeps its earlier value, instead of passing over it. An undo that fails halfway puts back what it already wrote, so the site is not left half undone. Undo restores the before values only when nothing changed since; otherwise it lists the items and "Undo anyway" (`--force`) overwrites them. Undo is a change set too. Change sets are kept 30 days or 50 sets.
+Each apply stores a change set (table `{prefix}axle_config_sync_changesets`) with every item's value before and after. If a write throws, the items already written are restored and the change set is marked rolled back. When an item cannot be restored either, the error names it and the change set that keeps its earlier value, instead of passing over it. An undo that fails halfway puts back what it already wrote, so the site is not left half undone. Undo is refused with 409 and the names of the items when a kind of setting in the change set is switched off on the Track tab, so nothing is skipped silently: turn it on, then undo. The check that the person may change each item comes first and answers 403. Undo restores the before values only when nothing changed since; otherwise it lists the items and "Undo anyway" (`--force`) overwrites them. Undo is a change set too. Change sets are kept 30 days or 50 sets.
 
 The screen applies up to 200 items in one request (`axle_config_sync_apply_batch_size`); above that it sends chunks to the REST route, continuing one change set.
 
@@ -338,6 +340,7 @@ Options only: theme mods, widgets, menus, navigation and roles are not locked, a
 | Filter | Arguments | Default |
 | --- | --- | --- |
 | `axle_config_sync_capability` | `string $capability` | `manage_options`; `manage_network_options` on multisite |
+| `axle_config_sync_item_capabilities` | `string[] $caps, string $id` | what the kind of item needs, such as `edit_theme_options`. All of them are needed, on top of `axle_config_sync_capability`. An empty list is ignored. A provider you add yourself only needs the plugin's own capability unless this filter says more |
 | `axle_config_sync_lock_enabled` | `bool $enabled` | true, unless switched off on the Track tab or by `AXLE_CONFIG_SYNC_LOCK` |
 | `axle_config_sync_lock_environments` | `string[] $environments` | `production` |
 | `axle_config_sync_lock_managed` | `bool $managed, string $option` | true when the option is tracked and has a file |
@@ -493,7 +496,7 @@ Every screen, REST route and ability needs the `axle_config_sync_capability` cap
 | Roles | `promote_users` and `edit_users` |
 | WooCommerce shipping and tax | `manage_woocommerce` |
 
-Items the person may not see are left out of the lists. Undo of a change set that holds such an item is refused with 403 before anything is written. WP-CLI and cron are not limited. On multisite WordPress lets only network admins edit users, so roles stay with them even when the filter gives the plugin to site admins.
+`axle_config_sync_item_capabilities` changes what one item needs, such as giving a role access to menus. Items the person may not see are left out of the lists and the preview, and cannot be exported or applied. History and the `list-changesets` ability show the rows that hold such an item with only the IDs the person may see and a count (`hidden_items`, shown as "and N items you cannot see"). No Undo button is shown for those rows. Undo of a change set that holds such an item is refused with 403 before anything is written. WP-CLI and cron are not limited. On multisite WordPress lets only network admins edit users, so roles stay with them even when the filter gives the plugin to site admins.
 
 ## Abilities (WordPress 6.9+)
 
@@ -556,7 +559,7 @@ Every ability is read-only: none of them can apply, undo or export. Apply and un
 - User meta `axle_config_sync_drift_seen` and `axle_config_sync_steps_dismissed`: what a user dismissed.
 - `axle_config_sync_lock_settings` (not autoloaded): the lock switch and how many minutes "Change it here anyway" lasts.
 - `axle_config_sync_lock_overrides` (not autoloaded): per option, when the window ends, who chose it and when. `axle_config_sync_lock_released` (not autoloaded): the items changed here anyway, kept out of drift until a deploy. Both hold a user ID.
-- `axle_config_sync_db_version`, the transient `axle_config_sync_reachable`.
+- `axle_config_sync_db_version`, and the transient `axle_config_sync_reachable_<hash>`, one per folder, which holds the answer of the folder check for an hour.
 - Table `{prefix}axle_config_sync_changesets`: id, created_gmt, user_id, via, environment, items_count, status, undo_of, payload.
 - Cron `axle_config_sync_purge` and `axle_config_sync_drift_check`, both daily.
 

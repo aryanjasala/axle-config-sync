@@ -142,7 +142,7 @@ Change sets record the user who applied or exported, and when, and keep each set
 
 = Where are the files? =
 
-In `wp-content/uploads/axle-config-sync/` by default, with an `.htaccess` deny and an empty `index.php`. Installs that already use `wp-content/axle-config` keep that folder, so an update never loses your files. nginx ignores `.htaccess`, so the screen and Site Health request a test file over HTTP. When the folder is served, or when nginx is the server and the check could not get through, they show the rule to add to the server block, and an export is refused until the folder is confirmed to be blocked. On multisite the rule covers every site's folder. Uploads is often left out of git. To keep the files in a repository, move the folder with `define( 'AXLE_CONFIG_SYNC_DIR', '/path/to/repo/config' );` in wp-config.php, ideally outside the web root. On multisite each site has its own uploads folder; with the constant, and with the old folder, each site gets its own `sites/<id>/` subfolder.
+In `wp-content/uploads/axle-config-sync/` by default, with an `.htaccess` deny and an empty `index.php`. Installs that already use `wp-content/axle-config` keep that folder, so an update never loses your files. If both folders exist, only the one in uploads is read, and the Status tab says the older one is ignored. To go on with the older one, set `AXLE_CONFIG_SYNC_DIR` to its path. nginx ignores `.htaccess`, so the screen and Site Health request a test file over HTTP, or HTTPS when your site uses it, and remember the answer for an hour per folder. When the folder is served, or when nginx is the server and the check could not get through, they show the rule to add to the server block, and an export is refused until the folder is confirmed to be blocked. On multisite the rule covers every site's folder. Uploads is often left out of git. To keep the files in a repository, move the folder with `define( 'AXLE_CONFIG_SYNC_DIR', '/path/to/repo/config' );` in wp-config.php, ideally outside the web root. On multisite each site has its own uploads folder; with the constant, and with the old folder, each site gets its own `sites/<id>/` subfolder.
 
 = Does it change content? =
 
@@ -176,6 +176,10 @@ Yes. Choose "Change it here anyway" on the settings screen (or in the notice aft
 
 No. WP-CLI, cron, installs, Config Sync's own apply and undo, and a deploy that defines `AXLE_CONFIG_SYNC_DEPLOYING` are never blocked. The lock only looks at signed-in people using a settings screen, the Customizer or the settings REST route on production.
 
+= Who can use it? =
+
+People with the `manage_options` capability (network admins on multisite). On top of that, each kind of item needs its own capability to be listed, applied or undone: `manage_options` for options, `edit_theme_options` for theme mods, widgets, menus and navigation, `promote_users` and `edit_users` for roles, `manage_woocommerce` for WooCommerce. Items a person may not change are left out of their lists. History then says "and N items you cannot see" and offers no Undo for that change set, and an undo through REST or an ability-free client is refused with 403. The `axle_config_sync_item_capabilities` filter changes what an item needs. WP-CLI is not limited. If an undo includes a kind of setting that is switched off on the Track tab, it stops with a message instead of skipping it.
+
 = Does it work on multisite? =
 
 Yes, per site. Network options are not synced in this version. By default only network admins can use Config Sync. The `axle_config_sync_capability` filter gives it to site admins. Roles stay with network admins, because WordPress lets only them edit users on a network.
@@ -203,7 +207,7 @@ Activating plugins from a file would let anyone who can push to the repository s
 
 The plugin contacts another server only if you turn on one of the two features below. Both are off until you set them up.
 
-It also makes requests to your own site. One checks whether the config folder is served over HTTP: on the screen, in Site Health and before an export. The other loads the pages you name on the Track tab, up to 20, before and after every apply, and follows up to 3 redirects.
+It also makes requests to your own site. One checks whether the config folder is served over HTTP, or HTTPS when your site uses it: on the screen, in Site Health and before an export. The other loads the pages you name on the Track tab, up to 20, before and after every apply, and follows up to 3 redirects.
 
 Drift webhook (optional): it is off until you enter an address under Settings > Config Sync > Track > Alerts. When you do, the plugin sends a JSON POST to that address for each new drift. The body holds the site URL, the environment name, and for each drifted setting its ID, label, the value in the files and on the site (secrets masked, long values cut), who changed it and when. The service you point it at has its own terms and privacy policy. The drift email goes through your site's normal mail setup.
 
