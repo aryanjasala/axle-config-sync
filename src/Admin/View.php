@@ -225,6 +225,7 @@ final class View {
 
 		$this->web_root_notice();
 		$this->ignored_folder_notice();
+		$this->rejected_folder_notice();
 
 		if ( $this->engine->frozen() ) {
 			echo '<div class="notice notice-warning inline"><p>' . esc_html( \AryanX\Axle\ConfigSync\Messages::get( 'frozen' ) ) . '</p></div>';
@@ -305,6 +306,30 @@ final class View {
 					__( 'Config Sync reads %1$s. The older folder %2$s also exists and is ignored. To use the older one, set AXLE_CONFIG_SYNC_DIR in wp-config.php to its path.', 'axle-config-sync' ),
 					$directory->path(),
 					$ignored
+				)
+			)
+		);
+	}
+
+	/**
+	 * Says so when the folder set in wp-config.php or by a filter is not an
+	 * absolute path and the default folder is used instead.
+	 */
+	private function rejected_folder_notice(): void {
+		$directory = $this->engine->directory();
+		$rejected  = $directory->rejected_value();
+		if ( '' === $rejected ) {
+			return;
+		}
+
+		printf(
+			'<div class="notice notice-error inline acs-rejected-folder"><p>%s</p></div>',
+			esc_html(
+				sprintf(
+					/* translators: 1: the folder value that was set, 2: folder in use. */
+					__( 'The config folder %1$s is not an absolute path, so Config Sync ignores it and uses %2$s. Set AXLE_CONFIG_SYNC_DIR or the axle_config_sync_directory filter to a full path that starts with a slash or a drive letter.', 'axle-config-sync' ),
+					$rejected,
+					$directory->path()
 				)
 			)
 		);

@@ -72,7 +72,71 @@ final class Directory {
 		 */
 		$filtered = (string) apply_filters( 'axle_config_sync_directory', $path );
 
-		return '' !== $filtered ? untrailingslashit( wp_normalize_path( $filtered ) ) : $path;
+		return '' !== $filtered && self::is_absolute( $filtered ) ? untrailingslashit( wp_normalize_path( $filtered ) ) : $path;
+	}
+
+	/**
+	 * Whether a path starts at the root of a disk: a leading slash or a drive
+	 * letter. A relative path would depend on the working directory of each
+	 * request, so it is never used.
+	 *
+	 * @param string $path Path.
+	 * @return bool
+	 */
+	public static function is_absolute( string $path ): bool {
+		$path = wp_normalize_path( $path );
+
+		return 1 === preg_match( '#^(?:/(?!/)|[A-Za-z]:/)#', $path ) && false === strpos( $path, '://' );
+	}
+
+	/**
+	 * The folder value that was set but ignored because it is not an absolute
+	 * path: AXLE_CONFIG_SYNC_DIR or the axle_config_sync_directory filter.
+	 *
+	 * @return string Empty when nothing was ignored.
+	 */
+	public function rejected_value(): string {
+		if ( defined( 'AXLE_CONFIG_SYNC_DIR' ) && is_string( AXLE_CONFIG_SYNC_DIR ) && '' !== AXLE_CONFIG_SYNC_DIR && ! self::is_absolute( AXLE_CONFIG_SYNC_DIR ) ) {
+			return AXLE_CONFIG_SYNC_DIR;
+		}
+
+		/** This filter is documented in path(). */
+		$filtered = (string) apply_filters( 'axle_config_sync_directory', $this->base()['path'] );
+
+		return '' !== $filtered && ! self::is_absolute( $filtered ) ? $filtered : '';
+	}
+
+	/**
+	 * Resolves ".." segments and symlinks of the nearest existing parent, so
+	 * the web root test sees where the files really land.
+	 *
+	 * @param string $path Absolute path.
+	 * @return string
+	 */
+	private function resolve( string $path ): string {
+		$parts = array();
+		foreach ( explode( '/', wp_normalize_path( $path ) ) as $part ) {
+			if ( '..' === $part ) {
+				array_pop( $parts );
+			} elseif ( '.' !== $part ) {
+				$parts[] = $part;
+			}
+		}
+		$path = implode( '/', $parts );
+
+		$tail = '';
+		$head = $path;
+		while ( '' !== $head && ! file_exists( $head ) ) {
+			$tail = '/' . basename( $head ) . $tail;
+			$next = dirname( $head );
+			if ( $next === $head ) {
+				break;
+			}
+			$head = $next;
+		}
+		$real = '' !== $head ? realpath( $head ) : false;
+
+		return false === $real ? $path : untrailingslashit( wp_normalize_path( $real ) ) . $tail;
 	}
 
 	/**
@@ -109,7 +173,7 @@ final class Directory {
 	 * @return array{path: string, per_site: bool, ignored: string} The ignored key is the older wp-content folder when both it and the new one exist.
 	 */
 	private function base(): array {
-		if ( defined( 'AXLE_CONFIG_SYNC_DIR' ) && is_string( AXLE_CONFIG_SYNC_DIR ) && '' !== AXLE_CONFIG_SYNC_DIR ) {
+		if ( defined( 'AXLE_CONFIG_SYNC_DIR' ) && is_string( AXLE_CONFIG_SYNC_DIR ) && '' !== AXLE_CONFIG_SYNC_DIR && self::is_absolute( AXLE_CONFIG_SYNC_DIR ) ) {
 			return array(
 				'path'     => untrailingslashit( wp_normalize_path( AXLE_CONFIG_SYNC_DIR ) ),
 				'per_site' => true,
@@ -255,14 +319,15 @@ final class Directory {
 	 * @return string Empty when the directory is outside all three.
 	 */
 	public function url( string $relative ): string {
-		$path    = trailingslashit( $this->path() ) . ltrim( $relative, '/' );
-		$content = trailingslashit( wp_normalize_path( WP_CONTENT_DIR ) );
-		$root    = trailingslashit( wp_normalize_path( ABSPATH ) );
+		$path    = $this->resolve( trailingslashit( $this->path() ) . ltrim( $relative, '/' ) );
+		$path    = '' === $relative ? trailingslashit( $path ) : $path;
+		$content = trailingslashit( $this->resolve( WP_CONTENT_DIR ) );
+		$root    = trailingslashit( $this->resolve( ABSPATH ) );
 
 		// The uploads folder has its own URL and can lie outside wp-content.
 		$uploads = wp_upload_dir( null, false );
 		if ( ! empty( $uploads['basedir'] ) && ! empty( $uploads['baseurl'] ) ) {
-			$basedir = trailingslashit( wp_normalize_path( (string) $uploads['basedir'] ) );
+			$basedir = trailingslashit( $this->resolve( (string) $uploads['basedir'] ) );
 			if ( 0 === strpos( $path, $basedir ) ) {
 				return trailingslashit( (string) $uploads['baseurl'] ) . substr( $path, strlen( $basedir ) );
 			}

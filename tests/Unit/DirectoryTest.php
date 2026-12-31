@@ -97,6 +97,32 @@ final class DirectoryTest extends SyncTestCase {
 		$this->remove( WP_CONTENT_DIR . '/axle-config' );
 	}
 
+	public function test_a_relative_folder_is_ignored_and_reported(): void {
+		Filters\expectApplied( 'axle_config_sync_directory' )->atLeast()->once()->andReturn( 'cfg-rel' );
+		$directory = new Directory();
+
+		$this->assertSame( WP_CONTENT_DIR . '/uploads/axle-config-sync', $directory->path() );
+		$this->assertSame( 'cfg-rel', $directory->rejected_value() );
+		$this->assertTrue( $directory->inside_web_root() );
+	}
+
+	public function test_what_counts_as_an_absolute_path(): void {
+		$this->assertTrue( Directory::is_absolute( '/srv/config' ) );
+		$this->assertTrue( Directory::is_absolute( 'C:\\sites\\config' ) );
+		$this->assertFalse( Directory::is_absolute( 'cfg-rel' ) );
+		$this->assertFalse( Directory::is_absolute( './cfg' ) );
+		$this->assertFalse( Directory::is_absolute( '../cfg' ) );
+		$this->assertFalse( Directory::is_absolute( 'phar:///x/y' ) );
+		$this->assertFalse( Directory::is_absolute( '' ) );
+	}
+
+	public function test_dot_dot_segments_count_for_the_web_root_test(): void {
+		Filters\expectApplied( 'axle_config_sync_directory' )->atLeast()->once()->andReturn( WP_CONTENT_DIR . '/uploads/../../../outside-' . uniqid() );
+		$directory = new Directory();
+
+		$this->assertFalse( $directory->inside_web_root() );
+	}
+
 	public function test_multisite_uploads_are_per_site_already_so_the_default_has_no_site_folder(): void {
 		Functions\when( 'is_multisite' )->justReturn( true );
 		Functions\when( 'get_current_blog_id' )->justReturn( 3 );
