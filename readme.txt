@@ -4,7 +4,7 @@ Tags: config, deploy, staging, settings, git
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.0
+Stable tag: 1.3.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -226,6 +226,12 @@ Drift webhook (optional): it is off until you enter an address under Settings > 
 GitHub pull requests (optional): it is off until you define a GitHub token in wp-config.php. When you use it, the plugin first reads the base branch and the existing files of the one repository you name, then sends the changed config files (secrets masked), a branch name and a pull request title and description to the GitHub API at api.github.com, using your token. The title holds the site's host name. The description lists the item IDs, their file paths and the display name of whoever changed each one. GitHub's terms (https://docs.github.com/en/site-policy/github-terms/github-terms-of-service) and privacy statement (https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) apply.
 
 == Changelog ==
+
+= 1.3.1 =
+* Fix: close the last gaps found before the wordpress.org review
+* Fix: correct the readme, reference and screen texts for the wordpress.org review
+* Fix: check each setting's own capability before it is shown, applied or undone
+* Fix: move the config folder to uploads and keep file paths inside it
 
 = 1.3.0 =
 * Fix: fail when apply is given an item that does not exist
