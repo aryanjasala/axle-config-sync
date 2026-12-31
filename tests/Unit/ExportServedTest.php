@@ -66,4 +66,107 @@ final class ExportServedTest extends SyncTestCase {
 		$this->assertIsArray( $engine->export() );
 		$this->remove( $this->dir );
 	}
+
+	/**
+	 * Makes the probe fail to get an answer on a server named by the test.
+	 *
+	 * @param string $software SERVER_SOFTWARE.
+	 * @param int    $code     Status of the answer, or 0 for no answer at all.
+	 * @return \AryanX\Axle\ConfigSync\Engine
+	 */
+	private function engine_with_unclear_probe( string $software, int $code ) {
+		$engine = $this->engine_in_web_root( false );
+		$_SERVER['SERVER_SOFTWARE'] = $software;
+		Functions\when( 'wp_unslash' )->returnArg();
+		if ( 0 === $code ) {
+			Functions\when( 'wp_remote_get' )->justReturn( new \WP_Error( 'http_request_failed', 'cURL error 7' ) );
+		} else {
+			Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( $code );
+		}
+
+		return $engine;
+	}
+
+	protected function tearDown(): void {
+		unset( $_SERVER['SERVER_SOFTWARE'] );
+		parent::tearDown();
+	}
+
+	public function test_an_export_is_refused_on_nginx_when_the_check_did_not_get_through(): void {
+		foreach ( array( 0, 301, 500, 503 ) as $code ) {
+			$engine = $this->engine_with_unclear_probe( 'nginx/1.27', $code );
+
+			$result = $engine->export();
+
+			$this->assertInstanceOf( \WP_Error::class, $result, (string) $code );
+			$this->assertSame( 'axle_config_sync_served', $result->get_error_code() );
+			$this->assertStringContainsString( 'ignores the .htaccess', $result->get_error_message() );
+			$this->assertFileDoesNotExist( $this->dir . '/memory/title.json' );
+			$this->remove( $this->dir );
+		}
+	}
+
+	public function test_an_unclear_check_does_not_refuse_on_apache(): void {
+		$engine = $this->engine_with_unclear_probe( 'Apache/2.4.62', 0 );
+
+		$this->assertIsArray( $engine->export() );
+		$this->assertFileExists( $this->dir . '/memory/title.json' );
+		$this->remove( $this->dir );
+	}
+
+	public function test_the_filter_lets_an_unconfirmed_nginx_export_through(): void {
+		$engine = $this->engine_with_unclear_probe( 'nginx/1.27', 0 );
+		Filters\expectApplied( 'axle_config_sync_refuse_when_served' )->once()->with( true )->andReturn( false );
+
+		$this->assertIsArray( $engine->export() );
+		$this->remove( $this->dir );
+	}
+
+	public function test_a_cached_unknown_answer_is_checked_again(): void {
+		$engine = $this->engine_in_web_root( false );
+		Functions\when( 'get_transient' )->justReturn( 'unknown' );
+
+		$this->assertIsArray( $engine->export(), 'The fresh check says blocked, so the cached unknown does not stop the export.' );
+		$this->remove( $this->dir );
+	}
+
+	public function test_a_cached_reachable_answer_is_checked_again(): void {
+		$engine = $this->engine_in_web_root( false );
+		Functions\when( 'get_transient' )->justReturn( 'reachable' );
+
+		$this->assertIsArray( $engine->export() );
+		$this->remove( $this->dir );
+	}
+
+	/**
+	 * WP_CLI is defined for good, so this runs in its own process.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_an_unconfirmed_check_only_warns_under_wp_cli(): void {
+		require_once dirname( __DIR__ ) . '/Stubs/round8-wpcli.php';
+		define( 'WP_CLI', true );
+		$engine = $this->engine_with_unclear_probe( 'nginx/1.27', 0 );
+
+		$this->assertIsArray( $engine->export() );
+		$this->assertFileExists( $this->dir . '/memory/title.json' );
+		$this->remove( $this->dir );
+	}
+
+	public function test_a_check_with_nothing_cached_sends_one_request(): void {
+		$engine = $this->engine_with_unclear_probe( 'nginx/1.27', 0 );
+		$asked  = 0;
+		Functions\when( 'wp_remote_get' )->alias(
+			static function () use ( &$asked ) {
+				++$asked;
+				return new \WP_Error( 'http_request_failed', 'cURL error 7' );
+			}
+		);
+
+		$engine->export();
+
+		$this->assertSame( 1, $asked );
+		$this->remove( $this->dir );
+	}
 }

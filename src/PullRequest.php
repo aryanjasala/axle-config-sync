@@ -111,6 +111,11 @@ final class PullRequest {
 		$drifted = $this->drift->items();
 		$ids     = $ids ? array_map( array( $this->engine, 'normalize_id' ), $ids ) : array_keys( $drifted );
 
+		// Each site writes to its own folder of the repository, the one the config directory would have there.
+		$root = $this->engine->directory()->site_folder( true );
+		$root = trim( $target['path'] . ( '' !== $root ? '/' . $root : '' ), '/' );
+		$root = '' !== $root ? $root . '/' : '';
+
 		$files   = array();
 		$refused = array();
 		foreach ( $ids as $id ) {
@@ -129,7 +134,7 @@ final class PullRequest {
 				continue;
 			}
 			$files[ $id ] = array(
-				'path'     => ( '' !== $target['path'] ? $target['path'] . '/' : '' ) . $provider->file( $id ),
+				'path'     => $root . $provider->file( $id ),
 				'contents' => $compose['json'],
 			);
 		}
