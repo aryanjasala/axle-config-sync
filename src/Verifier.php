@@ -305,7 +305,7 @@ final class Verifier {
 			array(
 				'timeout'     => self::timeout(),
 				'redirection' => 3,
-				'sslverify'   => false,
+				'sslverify'   => (bool) apply_filters( 'https_local_ssl_verify', false ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own filter, as its loopback checks use it.
 				'cookies'     => array(),
 				'headers'     => array( 'Cache-Control' => 'no-cache' ),
 			),

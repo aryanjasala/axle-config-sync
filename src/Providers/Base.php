@@ -7,6 +7,7 @@
 
 namespace AryanX\Axle\ConfigSync\Providers;
 
+use AryanX\Axle\ConfigSync\Directory;
 use AryanX\Axle\ConfigSync\References;
 
 defined( 'ABSPATH' ) || exit;
@@ -17,13 +18,14 @@ defined( 'ABSPATH' ) || exit;
 abstract class Base implements Provider {
 
 	/**
-	 * Whether an item ID belongs to this provider.
+	 * Whether an item ID belongs to this provider. An ID whose file would not
+	 * stay inside the config directory belongs to nobody.
 	 *
 	 * @param string $id Item ID.
 	 * @return bool
 	 */
 	public function owns( string $id ): bool {
-		return 0 === strpos( $id, $this->name() . '/' ) && '' !== $this->key( $id );
+		return 0 === strpos( $id, $this->name() . '/' ) && '' !== $this->key( $id ) && Directory::is_safe( $this->file( $id ) );
 	}
 
 	/**
