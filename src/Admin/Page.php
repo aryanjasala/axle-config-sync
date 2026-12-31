@@ -802,13 +802,13 @@ final class Page implements Service {
 			return;
 		}
 
-		if ( $remove ) {
-			$this->drift->unexpect( $ids );
-			$this->done( 'success', __( 'Taken off the expected list. Changes to these items are reported again.', 'axle-config-sync' ), 'drift' );
+		if ( ! $this->may_expect( $ids ) ) {
 			return;
 		}
 
-		if ( ! $this->may_expect( $ids ) ) {
+		if ( $remove ) {
+			$this->drift->unexpect( $ids );
+			$this->done( 'success', __( 'Taken off the expected list. Changes to these items are reported again.', 'axle-config-sync' ), 'drift' );
 			return;
 		}
 

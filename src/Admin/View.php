@@ -1356,10 +1356,16 @@ final class View {
 		$saved    = $this->drift->settings()['expected'];
 		$filtered = array_diff( $this->drift->expected(), $saved );
 
+		// Entries for kinds of item the person may not see are counted, not listed.
+		$all    = count( $saved ) + count( $filtered );
+		$saved  = array_values( array_filter( $saved, array( $this->engine, 'may_pattern' ) ) );
+		$filtered = array_values( array_filter( $filtered, array( $this->engine, 'may_pattern' ) ) );
+		$hidden = $all - count( $saved ) - count( $filtered );
+
 		echo '<section class="axle-card acs-expected" aria-labelledby="acs-expected-title"><h2 class="axle-card__title" id="acs-expected-title">' . esc_html__( 'Expected changes', 'axle-config-sync' ) . '</h2>';
 		echo '<p>' . esc_html__( 'Items a site changes on purpose, such as a counter or a notice on production. They are never reported as drift. An item ID or a pattern like options/woocommerce_* works.', 'axle-config-sync' ) . '</p>';
 
-		if ( ! $saved && ! $filtered ) {
+		if ( ! $saved && ! $filtered && 0 === $hidden ) {
 			echo '<div class="axle-empty acs-empty"><p>' . esc_html__( 'Nothing is expected to change. Add an item below, or use "Expect this change" on a drifted item.', 'axle-config-sync' ) . '</p></div>';
 		} else {
 			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="axle_config_sync_drift_expect"><input type="hidden" name="mode" value="remove">';
@@ -1372,6 +1378,15 @@ final class View {
 				echo '<li><code>' . esc_html( $pattern ) . '</code> <span class="axle-badge axle-badge--neutral">' . esc_html__( 'Set in code', 'axle-config-sync' ) . '</span></li>';
 			}
 			echo '</ul></form>';
+		}
+		if ( $hidden > 0 ) {
+			echo '<p class="description">' . esc_html(
+				sprintf(
+					/* translators: %d: number of entries. */
+					_n( '%d more entry is for settings you may not see.', '%d more entries are for settings you may not see.', $hidden, 'axle-config-sync' ),
+					$hidden
+				)
+			) . '</p>';
 		}
 
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="axle-toolbar"><input type="hidden" name="action" value="axle_config_sync_drift_expect"><input type="hidden" name="mode" value="add">';

@@ -564,6 +564,22 @@ final class PermissionsFollowUpTest extends SyncTestCase {
 		$_GET = array();
 	}
 
+	public function test_removing_from_the_expected_list_needs_the_same_capability(): void {
+		$page = $this->page();
+		( new Drift( $this->engine ) )->expect( array( 'memory/editor' ) );
+		$this->lose( 'promote_users' );
+
+		$_POST  = array(
+			'mode'  => 'remove',
+			'items' => array( 'memory/editor' ),
+		);
+		$notice = $this->run_handler( array( $page, 'handle_drift_expect' ) );
+		$_POST  = array();
+
+		$this->assertSame( 'error', $notice['type'] );
+		$this->assertSame( array( 'memory/editor' ), ( new Drift( $this->engine ) )->settings()['expected'] );
+	}
+
 	public function test_the_expect_handler_lets_a_person_with_the_capability_through(): void {
 		$page  = $this->page();
 		$_POST = array( 'items' => array( 'memory/editor' ) );
