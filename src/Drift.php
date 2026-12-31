@@ -181,12 +181,43 @@ final class Drift implements Service {
 	}
 
 	/**
-	 * Adds an item to the expected list.
+	 * The form an expected item is stored in, or null when it is not an item
+	 * ID or a pattern of IDs: a path, an unknown kind or an unsafe name.
+	 *
+	 * @param string $raw What was typed or linked: an ID, an option name or a pattern.
+	 * @return string|null
+	 */
+	public function expectable( string $raw ): ?string {
+		$id = $this->engine->normalize_id( self::clean_id( $raw ) );
+		if ( '' === $raw || self::clean_id( $id ) !== $id || ! Directory::is_safe( $id ) ) {
+			return null;
+		}
+
+		$segments = explode( '/', $id );
+		if ( in_array( '', $segments, true ) ) {
+			return null;
+		}
+
+		if ( false !== strpos( $id, '*' ) ) {
+			return $id;
+		}
+
+		if ( 'options' === $segments[0] && ( 2 !== count( $segments ) || Rules::clean_pattern( $segments[1] ) !== $segments[1] ) ) {
+			return null;
+		}
+
+		return $this->engine->known( $id ) && null !== $this->engine->registry()->for_item( $id ) ? $id : null;
+	}
+
+	/**
+	 * Adds an item to the expected list. Anything that is not an item ID or a
+	 * pattern is left out.
 	 *
 	 * @param string[] $ids Item IDs.
 	 */
 	public function expect( array $ids ): void {
-		$list = array_merge( $this->settings()['expected'], array_map( array( $this->engine, 'normalize_id' ), $ids ) );
+		$ids  = array_values( array_filter( array_map( array( $this, 'expectable' ), $ids ), 'is_string' ) );
+		$list = array_merge( $this->settings()['expected'], $ids );
 		$this->save_settings( array( 'expected' => $list ) );
 
 		/**

@@ -142,7 +142,8 @@ final class RecordCommand {
 			\WP_CLI::error( 'Nothing to track.' );
 			return;
 		}
-		\WP_CLI::success( 'Now tracking: ' . implode( ', ', $added ) );
+		$note = $this->engine->rules()->saved_note();
+		\WP_CLI::success( 'Now tracking: ' . implode( ', ', $added ) . ( '' !== $note ? '. ' . $note : '' ) );
 	}
 
 	/**

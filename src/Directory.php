@@ -56,14 +56,7 @@ final class Directory {
 			return $this->override;
 		}
 
-		$base = $this->base();
-		$path = $base['path'];
-		if ( $base['per_site'] ) {
-			$folder = $this->site_folder();
-			if ( '' !== $folder ) {
-				$path .= '/' . $folder;
-			}
-		}
+		$path = $this->default_path();
 
 		/**
 		 * Filters the config directory, the folder with one JSON file per item.
@@ -76,8 +69,36 @@ final class Directory {
 	}
 
 	/**
-	 * Whether a path starts at the root of a disk: a leading slash or a drive
-	 * letter. A relative path would depend on the working directory of each
+	 * Whether the folder was set for one call (export --dir, a zip).
+	 *
+	 * @return bool
+	 */
+	public function overridden(): bool {
+		return '' !== $this->override;
+	}
+
+	/**
+	 * The folder before the filter: the base folder, with the site's subfolder
+	 * where each site needs one.
+	 *
+	 * @return string
+	 */
+	private function default_path(): string {
+		$base = $this->base();
+		$path = $base['path'];
+		if ( $base['per_site'] ) {
+			$folder = $this->site_folder();
+			if ( '' !== $folder ) {
+				$path .= '/' . $folder;
+			}
+		}
+
+		return $path;
+	}
+
+	/**
+	 * Whether a path starts at the root of a disk: a leading slash, a drive
+	 * letter or a network share (//server/share). A relative path would depend on the working directory of each
 	 * request, so it is never used.
 	 *
 	 * @param string $path Path.
@@ -86,7 +107,7 @@ final class Directory {
 	public static function is_absolute( string $path ): bool {
 		$path = wp_normalize_path( $path );
 
-		return 1 === preg_match( '#^(?:/(?!/)|[A-Za-z]:/)#', $path ) && false === strpos( $path, '://' );
+		return 1 === preg_match( '#^(?:/(?!/)|[A-Za-z]:/|//[^/]+/[^/]+)#', $path ) && false === strpos( $path, '://' );
 	}
 
 	/**
@@ -101,19 +122,24 @@ final class Directory {
 		}
 
 		/** This filter is documented in path(). */
-		$filtered = (string) apply_filters( 'axle_config_sync_directory', $this->base()['path'] );
+		$default  = $this->default_path();
+		$filtered = (string) apply_filters( 'axle_config_sync_directory', $default );
+
+		// The plugin's own folder is not a value somebody set, even when it is a stream path such as s3://.
+		if ( untrailingslashit( wp_normalize_path( $filtered ) ) === untrailingslashit( wp_normalize_path( $default ) ) ) {
+			return '';
+		}
 
 		return '' !== $filtered && ! self::is_absolute( $filtered ) ? $filtered : '';
 	}
 
 	/**
-	 * Resolves ".." segments and symlinks of the nearest existing parent, so
-	 * the web root test sees where the files really land.
+	 * Folds "." and ".." segments, without touching the disk.
 	 *
 	 * @param string $path Absolute path.
 	 * @return string
 	 */
-	private function resolve( string $path ): string {
+	private function fold( string $path ): string {
 		$parts = array();
 		foreach ( explode( '/', wp_normalize_path( $path ) ) as $part ) {
 			if ( '..' === $part ) {
@@ -122,11 +148,21 @@ final class Directory {
 				$parts[] = $part;
 			}
 		}
-		$path = implode( '/', $parts );
 
+		return implode( '/', $parts );
+	}
+
+	/**
+	 * Follows the symlinks of the nearest parent that exists, so the web root
+	 * test also sees where a linked folder really lands.
+	 *
+	 * @param string $path Absolute path, folded.
+	 * @return string
+	 */
+	private function resolve( string $path ): string {
 		$tail = '';
 		$head = $path;
-		while ( '' !== $head && ! file_exists( $head ) ) {
+		while ( '' !== $head && ! $this->fs()->exists( $head ) ) {
 			$tail = '/' . basename( $head ) . $tail;
 			$next = dirname( $head );
 			if ( $next === $head ) {
@@ -134,7 +170,8 @@ final class Directory {
 			}
 			$head = $next;
 		}
-		$real = '' !== $head ? realpath( $head ) : false;
+		// An unreadable parent (open_basedir) means the path stays as it is.
+		$real = '' !== $head && $this->fs()->exists( $head ) ? @realpath( $head ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Filesystem_Direct silences the same warnings.
 
 		return false === $real ? $path : untrailingslashit( wp_normalize_path( $real ) ) . $tail;
 	}
@@ -319,15 +356,38 @@ final class Directory {
 	 * @return string Empty when the directory is outside all three.
 	 */
 	public function url( string $relative ): string {
-		$path    = $this->resolve( trailingslashit( $this->path() ) . ltrim( $relative, '/' ) );
-		$path    = '' === $relative ? trailingslashit( $path ) : $path;
-		$content = trailingslashit( $this->resolve( WP_CONTENT_DIR ) );
-		$root    = trailingslashit( $this->resolve( ABSPATH ) );
+		$literal = $this->fold( trailingslashit( $this->path() ) . ltrim( $relative, '/' ) );
+		$literal = '' === $relative ? trailingslashit( $literal ) : $literal;
+
+		// The folder as written counts first: a symlink inside the web root is still served. Then where it really lands: a link that leads into the web root is served as well.
+		$url = $this->url_for( $literal, false );
+		if ( '' !== $url ) {
+			return $url;
+		}
+
+		$real = $this->resolve( $this->fold( trailingslashit( $this->path() ) . ltrim( $relative, '/' ) ) );
+
+		return $this->url_for( '' === $relative ? trailingslashit( $real ) : $real, true );
+	}
+
+	/**
+	 * The URL of a path, when it is inside the uploads folder, wp-content or ABSPATH.
+	 *
+	 * @param string $path Folded path.
+	 * @param bool   $real Whether the web folders are compared with their symlinks followed too.
+	 * @return string
+	 */
+	private function url_for( string $path, bool $real ): string {
+		$prepare = function ( string $folder ) use ( $real ): string {
+			return trailingslashit( $real ? $this->resolve( $this->fold( $folder ) ) : $this->fold( $folder ) );
+		};
+		$content = $prepare( WP_CONTENT_DIR );
+		$root    = $prepare( ABSPATH );
 
 		// The uploads folder has its own URL and can lie outside wp-content.
 		$uploads = wp_upload_dir( null, false );
 		if ( ! empty( $uploads['basedir'] ) && ! empty( $uploads['baseurl'] ) ) {
-			$basedir = trailingslashit( $this->resolve( (string) $uploads['basedir'] ) );
+			$basedir = $prepare( (string) $uploads['basedir'] );
 			if ( 0 === strpos( $path, $basedir ) ) {
 				return trailingslashit( (string) $uploads['baseurl'] ) . substr( $path, strlen( $basedir ) );
 			}
@@ -633,12 +693,8 @@ final class Directory {
 	 * @return string served (the web server hands the files out), unconfirmed (nginx, and the check did not get through), unknown (any other server, same) or ok.
 	 */
 	public function exposure(): string {
-		$cached = get_transient( $this->transient_name() );
-		$result = $this->reachability( false, false );
-		// A cached "reachable" or "unknown" is checked again, so a fixed rule is noticed. A fresh answer is not asked for twice.
-		if ( is_string( $cached ) && $cached === $result && in_array( $result, array( 'reachable', 'unknown' ), true ) ) {
-			$result = $this->reachability( true, false );
-		}
+		// Every export and rules write asks again: a server rule can change in an hour, and a cached "blocked" must not let files out.
+		$result = $this->reachability( true, false );
 
 		if ( 'reachable' === $result ) {
 			return 'served';

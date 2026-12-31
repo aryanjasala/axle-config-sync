@@ -86,8 +86,9 @@ final class SecretsCommand {
 			return;
 		}
 
-		if ( ! $this->engine->rules()->mark_not_secret( $mark ) ) {
-			\WP_CLI::warning( 'Saved on this site only: the config directory cannot be written.' );
+		$rules = $this->engine->rules();
+		if ( ! $rules->mark_not_secret( $mark ) ) {
+			\WP_CLI::warning( $rules->saved_note() );
 		}
 		\WP_CLI::success( sprintf( '%s is marked as not a secret.', $mark ) );
 	}

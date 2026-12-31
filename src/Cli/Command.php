@@ -12,6 +12,7 @@ use AryanX\Axle\ConfigSync\Drift;
 use AryanX\Axle\ConfigSync\Engine;
 use AryanX\Axle\ConfigSync\Environment;
 use AryanX\Axle\ConfigSync\Lock;
+use AryanX\Axle\ConfigSync\Messages;
 use AryanX\Axle\ConfigSync\Rules;
 
 defined( 'ABSPATH' ) || exit;
@@ -340,6 +341,12 @@ final class Command {
 		}
 
 		if ( 'add' === $action ) {
+			foreach ( $args as $item ) {
+				if ( null === $this->drift->expectable( (string) $item ) ) {
+					\WP_CLI::error( sprintf( '%s is not an item ID or a pattern. Nothing was added.', (string) $item ) );
+					return;
+				}
+			}
 			$this->drift->expect( array_map( 'strval', $args ) );
 			\WP_CLI::success( sprintf( 'Added %d item(s) to the expected list.', count( $args ) ) );
 			return;
@@ -439,7 +446,7 @@ final class Command {
 			$all                          = $rules->all();
 			$all['providers'][ $args[0] ] = 'on' === $args[1];
 			if ( ! $rules->save( $all ) ) {
-				\WP_CLI::warning( 'Saved on this site only: the config directory cannot be written.' );
+				\WP_CLI::warning( $rules->saved_note() );
 			}
 		}
 
@@ -538,6 +545,10 @@ final class Command {
 		// that never syncs is expected, so only writing nothing at all does.
 		if ( $result['refused'] && ( ! $all || ! $result['written'] ) ) {
 			\WP_CLI::error( sprintf( 'Wrote %d file(s) to %s. %d item(s) were not exported.', count( $result['written'] ), $result['directory'], count( $result['refused'] ) ) );
+			return;
+		}
+		if ( ! $result['written'] ) {
+			\WP_CLI::warning( sprintf( 'Wrote 0 file(s) to %s. Every provider is switched off, or nothing is tracked.', $result['directory'] ) );
 			return;
 		}
 		\WP_CLI::success( sprintf( 'Wrote %d file(s) to %s.', count( $result['written'] ), $result['directory'] ) );
@@ -672,6 +683,12 @@ final class Command {
 	public function undo( $args, $assoc_args ): void {
 		$result = $this->engine->undo( (int) $args[0], (bool) \WP_CLI\Utils\get_flag_value( $assoc_args, 'force', false ), 'cli' );
 		if ( is_wp_error( $result ) ) {
+			$data = $result->get_error_data();
+			// The screen offers a button for this. The command takes a flag.
+			if ( 'axle_config_sync_changed_since' === $result->get_error_code() && is_array( $data ) && ! empty( $data['items'] ) ) {
+				\WP_CLI::error( Messages::get( 'changed_since_cli', implode( ', ', array_map( 'strval', $data['items'] ) ) ) );
+				return;
+			}
 			\WP_CLI::error( $result->get_error_message() );
 			return;
 		}
@@ -744,9 +761,14 @@ final class Command {
 			\WP_CLI::error( 'That is not an option name or pattern.' );
 			return;
 		}
+		if ( trim( (string) $args[0] ) !== $pattern ) {
+			\WP_CLI::error( Messages::get( 'name_cleaned', (string) $args[0], $pattern ) );
+			return;
+		}
 
-		$written = $this->engine->rules()->track( $pattern, sanitize_key( (string) \WP_CLI\Utils\get_flag_value( $assoc_args, 'owner', '' ) ) );
-		\WP_CLI::success( sprintf( 'Tracking %s.%s', $pattern, $written ? ' Saved to ' . Rules::FILE . '.' : ' The config directory cannot be written, so it is saved on this site only.' ) );
+		$rules   = $this->engine->rules();
+		$written = $rules->track( $pattern, sanitize_key( (string) \WP_CLI\Utils\get_flag_value( $assoc_args, 'owner', '' ) ) );
+		\WP_CLI::success( sprintf( 'Tracking %s.%s', $pattern, $written ? ' Saved to ' . Rules::FILE . '.' : ' ' . $rules->saved_note() ) );
 	}
 
 	/**
@@ -761,12 +783,14 @@ final class Command {
 	 * @param array $assoc_args Named arguments.
 	 */
 	public function untrack( $args, $assoc_args ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- WP-CLI passes both.
-		if ( ! $this->engine->rules()->untrack( Rules::clean_pattern( (string) $args[0] ) ) ) {
+		$rules = $this->engine->rules();
+		if ( ! $rules->untrack( Rules::clean_pattern( (string) $args[0] ) ) ) {
 			\WP_CLI::warning( sprintf( '%s was not tracked.', (string) $args[0] ) );
 			return;
 		}
 
-		\WP_CLI::success( sprintf( 'Stopped tracking %s.', (string) $args[0] ) );
+		$note = $rules->saved_note();
+		\WP_CLI::success( sprintf( 'Stopped tracking %s.%s', (string) $args[0], '' === $note ? '' : ' ' . $note ) );
 	}
 
 	/**

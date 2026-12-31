@@ -156,7 +156,7 @@ final class View {
 				$text = __( 'Check how each WP-CFM item maps. Nothing is written until you confirm, and the site is never changed.', 'axle-config-sync' );
 			}
 		} elseif ( 'status' === $tab && '' !== $item ) {
-			$text = __( 'This item in the files and on this site. Apply the file value after you have read the difference.', 'axle-config-sync' );
+			$text = __( 'See this item in the files and on this site. Apply the file value after you have read the difference.', 'axle-config-sync' );
 		} elseif ( 'status' === $tab && $preview ) {
 			$text = __( 'Check what will change. Nothing is written until you apply, and you can undo an apply from History.', 'axle-config-sync' );
 		}
@@ -690,7 +690,8 @@ final class View {
 		}
 
 		echo '<tr><th scope="row"><label for="acs-options">' . esc_html__( 'Tracked plugin options', 'axle-config-sync' ) . '</label></th><td>';
-		echo '<textarea id="acs-options" name="options" rows="6" class="large-text code" aria-describedby="acs-options-help">' . esc_textarea( implode( "\n", $lines ) ) . '</textarea>';
+		$may_options = $this->engine->may_pattern( 'options/*' );
+		echo '<textarea id="acs-options" name="options" rows="6" class="large-text code" aria-describedby="acs-options-help"' . ( $may_options ? '' : ' disabled' ) . '>' . esc_textarea( $may_options ? implode( "\n", $lines ) : '' ) . '</textarea>';
 		echo '<p class="description" id="acs-options-help">' . esc_html__( 'One per line: an option name or a prefix_* pattern, optionally =plugin-folder for the version check. The core settings screens are always tracked.', 'axle-config-sync' ) . '</p></td></tr>';
 
 		echo '<tr><th scope="row"><label for="acs-not-secret">' . esc_html__( 'Not secrets', 'axle-config-sync' ) . '</label></th><td>';
@@ -711,11 +712,18 @@ final class View {
 		submit_button( __( 'Save tracking rules', 'axle-config-sync' ) );
 		echo '</section></form>';
 
-		$this->record_card();
+		$may_options = $this->engine->may_pattern( 'options/*' );
+		if ( $may_options ) {
+			$this->record_card();
+		}
 		$this->check_settings_card();
-		$this->lock_card();
+		if ( $may_options ) {
+			$this->lock_card();
+		}
 		$this->drift_alerts( $this->drift->state() );
-		$this->option_picker();
+		if ( $may_options ) {
+			$this->option_picker();
+		}
 	}
 
 	/**

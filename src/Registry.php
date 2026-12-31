@@ -151,10 +151,11 @@ final class Registry {
 	 * The item ID of a file in the config directory, or null.
 	 *
 	 * @param string $relative File path.
+	 * @param bool   $any      Also look at providers that are switched off.
 	 * @return string|null
 	 */
-	public function id_for_file( string $relative ): ?string {
-		foreach ( $this->enabled() as $provider ) {
+	public function id_for_file( string $relative, bool $any = false ): ?string {
+		foreach ( $any ? $this->all() : $this->enabled() as $provider ) {
 			$id = $provider->id_for_file( $relative );
 			if ( null !== $id ) {
 				return $id;

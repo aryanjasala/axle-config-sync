@@ -125,6 +125,9 @@ final class ImportCommand {
 		if ( $result['tracked'] && $table ) {
 			\WP_CLI::log( 'Now tracking: ' . implode( ', ', $result['tracked'] ) );
 		}
+		if ( ! empty( $result['rules_note'] ) ) {
+			\WP_CLI::warning( (string) $result['rules_note'] );
+		}
 		if ( ! $table ) {
 			return;
 		}

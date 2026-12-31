@@ -460,13 +460,24 @@ final class Page implements Service {
 				: $this->engine->rules()->provider_on( $name );
 		}
 
+		// Tracked options belong to whoever may use options. Another person's lines are ignored and the saved ones stay.
 		$options = array();
 		$owners  = array();
+		if ( ! $this->engine->may_pattern( 'options/*' ) ) {
+			$saved   = $this->engine->rules()->all();
+			$options = $saved['options'];
+			$owners  = $saved['owners'];
+			$lines   = '';
+		}
 		foreach ( preg_split( '/\R/', $lines ) ? preg_split( '/\R/', $lines ) : array() as $line ) {
 			$parts   = array_map( 'trim', explode( '=', (string) $line, 2 ) );
 			$pattern = Rules::clean_pattern( $parts[0] );
 			if ( '' === $pattern ) {
 				continue;
+			}
+			if ( $pattern !== $parts[0] ) {
+				$this->done( 'error', Messages::get( 'name_cleaned', $parts[0], $pattern ), 'track' );
+				return;
 			}
 			$options[] = $pattern;
 			if ( isset( $parts[1] ) && '' !== $parts[1] ) {
@@ -501,11 +512,25 @@ final class Page implements Service {
 			$written
 				/* translators: %s: file name. */
 				? sprintf( __( 'Tracking rules saved to %s.', 'axle-config-sync' ), Rules::FILE )
-				: ( $this->engine->rules()->withheld()
-					? __( 'Tracking rules saved on this site only: the config directory may be public, so the file was not written. See the Status tab.', 'axle-config-sync' )
-					: __( 'Tracking rules saved on this site only: the config directory cannot be written.', 'axle-config-sync' ) ),
+				: $this->engine->rules()->saved_note(),
 			'track'
 		);
+	}
+
+	/**
+	 * Whether the person may use options, which tracking, recording and the
+	 * lock all work on. Says so and returns false when not.
+	 *
+	 * @return bool
+	 */
+	private function options_allowed(): bool {
+		if ( $this->engine->may_pattern( 'options/*' ) ) {
+			return true;
+		}
+
+		$this->done( 'error', Messages::get( 'item_forbidden' ), 'track' );
+
+		return false;
 	}
 
 	/**
@@ -513,10 +538,20 @@ final class Page implements Service {
 	 */
 	public function handle_track_add(): void {
 		$this->guard( 'axle_config_sync_track_add' );
+		if ( ! $this->options_allowed() ) {
+			return;
+		}
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Checked in guard().
-		$names = isset( $_POST['names'] ) ? array_map( array( Rules::class, 'clean_pattern' ), array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['names'] ) ) ) : array();
-		$names = array_values( array_filter( $names, array( Options::class, 'allowed' ) ) );
+		$raw = isset( $_POST['names'] ) ? array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['names'] ) ) : array();
+		foreach ( $raw as $name ) {
+			$cleaned = Rules::clean_pattern( $name );
+			if ( trim( $name ) !== $cleaned ) {
+				$this->done( 'error', Messages::get( 'name_cleaned', $name, $cleaned ), 'track' );
+				return;
+			}
+		}
+		$names = array_values( array_filter( array_map( array( Rules::class, 'clean_pattern' ), $raw ), array( Options::class, 'allowed' ) ) );
 
 		if ( ! $names ) {
 			$this->done( 'error', __( 'Pick at least one option.', 'axle-config-sync' ), 'track' );
@@ -525,10 +560,11 @@ final class Page implements Service {
 
 		$rules            = $this->engine->rules()->all();
 		$rules['options'] = array_merge( $rules['options'], $names );
-		$this->engine->rules()->save( $rules );
+		$written          = $this->engine->rules()->save( $rules );
 
 		/* translators: %s: option names. */
-		$this->done( 'success', sprintf( __( 'Now tracking: %s.', 'axle-config-sync' ), implode( ', ', $names ) ), 'track' );
+		$message = sprintf( __( 'Now tracking: %s.', 'axle-config-sync' ), implode( ', ', $names ) );
+		$this->done( $written ? 'success' : 'warning', $written ? $message : $message . ' ' . $this->engine->rules()->saved_note(), 'track' );
 	}
 
 	/**
@@ -536,6 +572,9 @@ final class Page implements Service {
 	 */
 	public function handle_record_start(): void {
 		$this->guard( 'axle_config_sync_record_start' );
+		if ( ! $this->options_allowed() ) {
+			return;
+		}
 
 		if ( $this->recorder ) {
 			$this->recorder->start();
@@ -549,6 +588,9 @@ final class Page implements Service {
 	 */
 	public function handle_record_stop(): void {
 		$this->guard( 'axle_config_sync_record_stop' );
+		if ( ! $this->options_allowed() ) {
+			return;
+		}
 
 		$names = $this->recorder ? $this->recorder->stop() : array();
 
@@ -567,6 +609,9 @@ final class Page implements Service {
 	 */
 	public function handle_record_clear(): void {
 		$this->guard( 'axle_config_sync_record_clear' );
+		if ( ! $this->options_allowed() ) {
+			return;
+		}
 
 		if ( $this->recorder ) {
 			$this->recorder->clear();
@@ -580,6 +625,9 @@ final class Page implements Service {
 	 */
 	public function handle_record_track(): void {
 		$this->guard( 'axle_config_sync_record_track' );
+		if ( ! $this->options_allowed() ) {
+			return;
+		}
 
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Checked in guard().
 		$picked = isset( $_POST['patterns'] ) ? array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['patterns'] ) ) : array();
@@ -599,7 +647,9 @@ final class Page implements Service {
 		}
 
 		/* translators: %s: patterns. */
-		$this->done( 'success', sprintf( __( 'Now tracking: %s.', 'axle-config-sync' ), implode( ', ', $added ) ), 'track' );
+		$message = sprintf( __( 'Now tracking: %s.', 'axle-config-sync' ), implode( ', ', $added ) );
+		$note    = $this->engine->rules()->saved_note();
+		$this->done( '' === $note ? 'success' : 'warning', trim( $message . ' ' . $note ), 'track' );
 	}
 
 	/**
@@ -629,6 +679,9 @@ final class Page implements Service {
 	 */
 	public function handle_lock_settings(): void {
 		$this->guard( 'axle_config_sync_lock_settings' );
+		if ( ! $this->options_allowed() ) {
+			return;
+		}
 
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Checked in guard().
 		$enabled = ! empty( $_POST['lock_enabled'] );
@@ -677,7 +730,7 @@ final class Page implements Service {
 		}
 
 		if ( 'expect' === $do ) {
-			if ( ! $this->may_expect( $ids ) ) {
+			if ( ! $this->expectable( $ids ) || ! $this->may_expect( $ids ) ) {
 				return;
 			}
 			$this->drift->expect( $ids );
@@ -804,7 +857,11 @@ final class Page implements Service {
 			return;
 		}
 
-		if ( ! $this->may_expect( $ids ) ) {
+		if ( ! $remove && ! $this->expectable( $ids ) ) {
+			return;
+		}
+
+		if ( ! $this->may_expect( $ids, $remove ) ) {
 			return;
 		}
 
@@ -824,13 +881,34 @@ final class Page implements Service {
 	 * hides it from everyone, so it takes the same capability as seeing it.
 	 * Says so and returns false when one of them is not allowed.
 	 *
+	 * @param string[] $ids    Item IDs or patterns.
+	 * @param bool     $remove Whether they are taken off the list, which compares them as listed.
+	 * @return bool
+	 */
+	private function may_expect( array $ids, bool $remove = false ): bool {
+		foreach ( $ids as $id ) {
+			// Check the ID that is stored: a bare option name becomes options/<name>.
+			$stored = $remove ? Drift::clean_id( $id ) : (string) $this->drift->expectable( $id );
+			if ( ! $this->engine->may_pattern( $stored ) ) {
+				$this->done( 'error', Messages::get( 'item_forbidden' ), 'drift' );
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Whether every ID can go on the expected list. Says so and returns false
+	 * when one cannot.
+	 *
 	 * @param string[] $ids Item IDs or patterns.
 	 * @return bool
 	 */
-	private function may_expect( array $ids ): bool {
+	private function expectable( array $ids ): bool {
 		foreach ( $ids as $id ) {
-			if ( ! $this->engine->may_pattern( Drift::clean_id( $id ) ) ) {
-				$this->done( 'error', Messages::get( 'item_forbidden' ), 'drift' );
+			if ( null === $this->drift->expectable( $id ) ) {
+				$this->done( 'error', __( 'Pick an item or type an item ID.', 'axle-config-sync' ), 'drift' );
 				return false;
 			}
 		}
@@ -854,7 +932,7 @@ final class Page implements Service {
 			return;
 		}
 
-		if ( ! $this->may_expect( array( $id ) ) ) {
+		if ( ! $this->expectable( array( $id ) ) || ! $this->may_expect( array( $id ) ) ) {
 			return;
 		}
 
@@ -953,9 +1031,12 @@ final class Page implements Service {
 			count( $skipped ) + count( $result['refused'] )
 		);
 		$message .= ' ' . __( 'Nothing was applied to this site, and the WP-CFM files were not touched. Git shows the new files.', 'axle-config-sync' );
+		if ( ! empty( $result['rules_note'] ) ) {
+			$message .= ' ' . $result['rules_note'];
+		}
 
 		$this->done(
-			$skipped || $result['refused'] ? 'warning' : 'success',
+			$skipped || $result['refused'] || ! empty( $result['rules_note'] ) ? 'warning' : 'success',
 			$message,
 			'import',
 			array(),

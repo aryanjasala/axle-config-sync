@@ -21,6 +21,8 @@ One JSON file per item, meant to be committed to git:
 | `woo-tax/<class>.json` | The WooCommerce tax rates of one class, `standard` included, in order |
 | `env/<environment>.json` | Values for one environment only |
 
+The tracking rules are saved to `config-sync.json` and, as a copy, to `axle_config_sync_settings`. When the folder may be public, or cannot be written, a save stays in the copy only and says so. It then wins on this site, so the next request still uses it, until `config-sync.json` changes (a deploy, a pull). The file wins again after that. The next export writes the saved rules to the file and ends the wait. The copy keeps a hash of the file as `rules_pending` while a save waits.
+
 Each item file:
 
 ```json
@@ -35,10 +37,11 @@ Each item file:
 
 Where it lives:
 
-- Default: `wp-content/uploads/axle-config-sync/` (the uploads folder of the site), with an `.htaccess` deny and an empty `index.php`. Config Sync also checks whether the web server really refuses the files (see below).
+- Default: `wp-content/uploads/axle-config-sync/` (the uploads folder of the site), with an `.htaccess` deny and an `index.php` that does nothing. Config Sync also checks whether the web server really refuses the files (see below).
 - An install that already has `wp-content/axle-config` and no folder in uploads keeps using the old folder, so an update never loses files.
 - Uploads is often left out of git. To keep the files in a repository, use `define( 'AXLE_CONFIG_SYNC_DIR', '/srv/repo/config' );` in wp-config.php. Choose a path outside the web root if you can.
 - `axle_config_sync_directory` filters the path.
+- A folder that is a symlink counts as inside the web root when its own path or the folder it points to is inside uploads, wp-content or the WordPress folder, because the web server may follow the link. So it is checked and protected like any other. A network share (`//server/share/config`) is a full path. A stream path for uploads, such as `s3://` or `vip://`, is not reported as a bad value, because nobody set it.
 - The constant and the filter need a full path that starts with a slash or a drive letter. A relative path is ignored, the default folder is used and the Status tab names the value, because a relative path would point somewhere else for each request.
 - When both the new folder and the old `wp-content/axle-config` exist, only the new one is read. The old one is ignored. The Status tab says so in a notice with both paths, and `wp axle-config-sync env` prints the old path on the `ignored` row (empty when there is nothing to ignore). To go on with the old folder, set `AXLE_CONFIG_SYNC_DIR` to its path.
 
@@ -50,7 +53,7 @@ Where it lives:
 
 `axle_config_sync_site_directory` filters the `sites/<blog_id>` part. It also sets each site's folder in the pull request path in the repository, on every multisite.
 
-nginx ignores `.htaccess`. An export (screen or WP-CLI) is refused while the probe says the directory is served. On nginx an export from the screen is also refused while the check could not confirm that the folder is blocked, so values are not written to a public URL by guesswork. In that case WP-CLI prints a warning and goes on. `axle_config_sync_refuse_when_served` turns the refusal off, for a site where the rule is already in place. Only the answers 401, 403, 404 and 410 count as blocked. A redirect, a server error or a maintenance page counts as unconfirmed. The screen and Site Health request a probe file (`reachability-check.json`, the same type as the real files) over HTTP without sending cookies or following redirects, cache the answer for an hour, and show the result. The check uses `https` when the site is served over it, even when WordPress built an `http` URL for the uploads folder, and `https_local_ssl_verify` decides whether the certificate is verified. The cached answer belongs to the folder in use, so a new folder, or the same site after a move, is checked afresh, and "Check again" clears it:
+nginx ignores `.htaccess`. An export (screen or WP-CLI) is refused while the probe says the directory is served. On nginx an export from the screen is also refused while the check could not confirm that the folder is blocked, so values are not written to a public URL by guesswork. In that case WP-CLI prints a warning and goes on. `axle_config_sync_refuse_when_served` turns the refusal off, for a site where the rule is already in place. Only the answers 401, 403, 404 and 410 count as blocked. A redirect, a server error or a maintenance page counts as unconfirmed. An export and a save of the tracking rules ask again every time, so a server rule that changed is noticed at once. The screen and Site Health request a probe file (`reachability-check.json`, the same type as the real files) over HTTP without sending cookies or following redirects, cache the answer for an hour for the screen and Site Health, and show the result. The check uses `https` when the site is served over it, even when WordPress built an `http` URL for the uploads folder, and `https_local_ssl_verify` decides whether the certificate is verified. The cached answer belongs to the folder in use, so a new folder, or the same site after a move, is checked afresh, and "Check again" clears it:
 
 | Result | Screen | Site Health |
 | --- | --- | --- |
@@ -117,7 +120,7 @@ A setting has drifted when its site side moved after the last export or apply: t
 - The email and the webhook carry the item, the value in the files and on the site (secrets masked as `{"$secret":"NAME"}`, long values cut), and who changed it. The webhook gets a JSON `POST` from `wp_safe_remote_post`, so it must be a public http or https URL. The pull request feature (off until you define a GitHub token) is the only other call to another server; see External services in the readme.
 - A change to a setting that is covered by the tracking rules records the user ID, the time and where it came from (admin, WP-CLI, cron, REST) in `axle_config_sync_drift_actors`. The hook leaves at once for every other option. The plugin's own apply, undo and export are never recorded. When Activity Log with Undo is active and has an entry for the option, its user and time are used instead. Changes to menus, navigation and widgets are recorded per provider; a change that happened before the item was last synced is ignored.
 - **Keep site value** (Bulk actions: Keep site values) accepts the live value: it runs the normal export for the item and the state moves on. When the config directory is not writable, the screen offers the file to download or copy instead. **Put back** (a row action, or Bulk actions: Put back from files) is the normal apply: a preview, a change set and undo.
-- The **expected list** holds items a site may change on purpose (an item ID, or a pattern such as `options/woocommerce_*`). They are never reported. Add to it from the screen (the row action **Expect this change**), `wp axle-config-sync expected add`, or the `axle_config_sync_drift_expected` filter.
+- The **expected list** holds items a site may change on purpose (an item ID, or a pattern such as `options/woocommerce_*`). Anything else, such as a path, is refused. They are never reported. Add to it from the screen (the row action **Expect this change**), `wp axle-config-sync expected add`, or the `axle_config_sync_drift_expected` filter.
 
 ```sh
 wp axle-config-sync drift                      # table, exit 1 when anything drifted
@@ -135,7 +138,7 @@ wp axle-config-sync drift --format=ids && git pull && wp axle-config-sync apply 
 
 ## Moving from WP-CFM
 
-WP-CFM was closed on WordPress.org in January 2026. Its bundles are JSON files in `wp-content/config` (`<bundle>.json`, or `blog<ID>-<bundle>.json` on multisite) that map option names to the raw option values as the database holds them, plus a `.label` key. The bundle list (name, label and option names) is also kept as JSON in the `wpcfm_settings` option. The **Import from WP-CFM** card on the Status tab, shown only while WP-CFM bundles exist, `wp axle-config-sync import wp-cfm` and the read-only `preview-wp-cfm-import` ability read both, with or without WP-CFM active.
+WP-CFM was closed on WordPress.org on January 14, 2026, at the author's request. Its bundles are JSON files in `wp-content/config` (`<bundle>.json`, or `blog<ID>-<bundle>.json` on multisite) that map option names to the raw option values as the database holds them, plus a `.label` key. The bundle list (name, label and option names) is also kept as JSON in the `wpcfm_settings` option. The **Import from WP-CFM** card on the Status tab, shown only while WP-CFM bundles exist, `wp axle-config-sync import wp-cfm` and the read-only `preview-wp-cfm-import` ability read both, with or without WP-CFM active.
 
 What the import does:
 
@@ -198,7 +201,7 @@ add_filter( 'axle_config_sync_url_placeholders', function ( array $map ) {
 
 ## Secrets
 
-A string is a secret when its item and key path has one of the words `key`, `secret`, `token`, `password`, `passwd`, `pass`, `pwd`, `passphrase`, `dsn`, `bearer`, `signing`, `cert`, `api`, `license`, `licence`, `private`, `auth`, `credential`, `webhook` (as whole words). Under `key`, `api`, `license`, `auth`, `webhook` and `cert` the value needs 8 characters or more and no spaces. Under `secret`, `token`, `password`, `passwd`, `pass`, `pwd`, `passphrase`, `dsn`, `bearer`, `signing`, `credential` and `private` any value counts, whatever its length or spaces, unless it is a plain flag such as `yes`, `valid` or `0`. A string also counts when it looks random (32 characters or more, no spaces, high entropy: letters and digits, or mixed case letters). It is written as `{"$secret":"ACME_API_KEY"}`.
+A string is a secret when its item and key path has one of the words `key`, `secret`, `token`, `password`, `passwd`, `pass`, `pwd`, `passphrase`, `dsn`, `bearer`, `signing`, `cert`, `api`, `license`, `licence`, `private`, `auth`, `credential`, `webhook` (as whole words). Under `key`, `api`, `license`, `auth`, `webhook` and `cert` the value needs 8 characters or more and no spaces. Under `secret`, `token`, `password`, `passwd`, `pass`, `pwd`, `passphrase`, `dsn`, `bearer`, `signing`, `credential` and `private` any value counts, whatever its length or spaces, unless it is a plain flag such as `yes`, `valid` or `0`. A string also counts when it looks random (32 characters or more, no spaces, high entropy: letters and digits, or mixed case letters). A value also counts, whatever its key is called, when it has the shape of a credential: a URL with a user and password (`mysql://user:pass@host/db`), a `Bearer` token of 16 characters or more with a digit, a `Basic` header that decodes to `user:password`, a JSON web token, or a token with a well-known prefix (GitHub, GitLab, Slack, Stripe, AWS, Google). Plain words such as "Basic information" are not taken for one. It is written as `{"$secret":"ACME_API_KEY"}`.
 
 Apply resolves `NAME` from, in order:
 
@@ -208,7 +211,7 @@ Apply resolves `NAME` from, in order:
 
 When nothing sets it, the live value is kept and the screen says so. Mark false positives on the Track tab ("Not secrets", as `item` or `item#/pointer`); the marks are saved in `config-sync.json`.
 
-Export refuses to write a file that still has a plain secret (for example one an `axle_config_sync_export_value` filter put back). `wp axle-config-sync secrets check` scans the folder for CI. No ability, REST route or CLI output shows a secret's value.
+Export refuses to write a file that still has a plain secret (for example one an `axle_config_sync_export_value` filter put back). `wp axle-config-sync secrets check` scans the folder for CI, including the files of providers that are switched off. No ability, REST route or CLI output shows a secret's value.
 
 ## WooCommerce shipping
 
@@ -233,7 +236,7 @@ Off until you turn on **WooCommerce tax** on the Track tab. Needs WooCommerce, a
 - One file per tax class. A rate holds country, state, postcodes, cities, rate, name, priority, compound and whether it applies to shipping. No rate ID goes into a file.
 - Rates are matched by country, state, name and priority, with the same postcodes and cities first. A match is updated in place, so its ID stays. The others are added or removed.
 - A class that the site lacks is created before its rates. A class name already used by a different slug blocks the item. Classes are not renamed or deleted by an apply, except that Undo removes a class the apply created.
-- A class is applied whole or not at all. A rate that is not a plain number (`18,5`), is above 999, has an unknown country or has no name blocks it.
+- A class is applied whole or not at all. A rate that is not a plain number (`18,5`), is above 999, has a country that is not two letters or has no name blocks it.
 - A class with more than 2,000 rates is listed as too large to sync (`axle_config_sync_woo_tax_limit`).
 - Without WooCommerce the files are kept, shown as blocked, and nothing is deleted.
 - Undo puts the old rates back. A rate that the apply removed comes back with a new ID.
@@ -325,7 +328,7 @@ On the Track tab, **Check pages after an apply** names the pages that must keep 
 
 On production, a setting that is tracked and has a file in the config directory is managed in git. A save through a core settings screen (`options.php`, Permalinks, Privacy), the Customizer or `/wp/v2/settings` is refused (through `pre_update_option` and a REST check), and the screen says so. A plugin or theme that writes a managed option on its own (a setup wizard, a "set as homepage" action, a theme switch) is not refused: the write goes through, fires `axle_config_sync_lock_passed`, and shows up as drift. The `axle_config_sync_lock_context` filter widens or narrows that:
 
-- On Settings > General, Writing, Reading, Discussion, Media, Permalinks and Privacy each managed field gets a "Managed in git" badge, and one notice lists them, each with **Change it here anyway**. In the Customizer a managed control gets a warning. A refused save shows "Not saved" with the same button on the next screen. The block editor shows the refusal as a notice with the button (the shared "ask at the wall" data in `axle_wall`).
+- On Settings > General, Writing, Reading, Discussion, Media, Permalinks and Privacy each managed field gets a "Managed in git" badge, and one notice lists them, each with **Change it here anyway**. In the Customizer a managed control gets a warning. A refused save shows "Not saved" with the same button on the next screen. The script behind the button loads on those screens, in the Customizer and the block editor, and on another admin screen only when a script from a plugin or theme there uses the REST API (the command palette in core does not count). The block editor shows the refusal as a notice with the button (the shared "ask at the wall" data in `axle_wall`).
 - **Change it here anyway** needs the capability that owns the setting (`manage_options` for the core screens, filtered per option by `axle_config_sync_lock_option_capability`). It lasts 30 minutes by default (5 to 1440, set on the Track tab or with `axle_config_sync_lock_override_minutes`). Only the person who chose it can save during that time. It is written to Activity Log with Undo when that plugin is active, and it fires `axle_config_sync_lock_override_granted`.
 - The setting is added to the expected drift until a deploy: it is not reported as drift, and an apply or a write to files of it ends that.
 - It is never given while Axle Read-Only Mode has frozen the site (Read-Only Mode refuses the save itself, too).
@@ -497,7 +500,7 @@ Every screen, REST route and ability needs the `axle_config_sync_capability` cap
 | Roles | `promote_users` and `edit_users` |
 | WooCommerce shipping and tax | `manage_woocommerce` |
 
-`axle_config_sync_item_capabilities` changes what one item needs, such as giving a role access to menus. Items the person may not see are left out of the lists and the preview, and cannot be exported or applied. History and the `list-changesets` ability show the rows that hold such an item with only the IDs the person may see and a count (`hidden_items`, shown as "and N items you cannot see"). No Undo button is shown for those rows. Undo of a change set that holds such an item is refused with 403 before anything is written. WP-CLI (with or without `--user`) and cron are not limited. On multisite WordPress lets only network admins edit users, so roles stay with them even when the filter gives the plugin to site admins.
+`axle_config_sync_item_capabilities` changes what one item needs, such as giving a role access to menus. Items the person may not see are left out of the lists and the preview, and cannot be exported or applied. A pattern, such as the ones on the expected list, needs the capability of every kind of item it can reach and of every known item it covers. Tracking rules, recording and the lock settings need the options capability. History and the `list-changesets` ability show the rows that hold such an item with only the IDs the person may see and a count (`hidden_items`, shown as "and N items you cannot see"). No Undo button is shown for those rows. Undo of a change set that holds such an item is refused with 403 before anything is written. WP-CLI (with or without `--user`) and cron are not limited. On multisite WordPress lets only network admins edit users, so roles stay with them even when the filter gives the plugin to site admins.
 
 ## Abilities (WordPress 6.9+)
 
@@ -515,20 +518,20 @@ Every ability is read-only: none of them can apply, undo or export. Apply and un
 
 ## REST
 
-`axle-config-sync/v1`: `GET /status`, `GET /drift`, `GET /lock`, `POST /lock/override` (`option`; needs the capability that owns the setting, not the Config Sync capability), `POST /apply` (`items`, `allow_dangerous`, `force`, `inactive_theme`, `changeset`), `POST /undo/<id>` (`force`). Same capability, plus the one per item in [Who can do what](#who-can-do-what).
+`axle-config-sync/v1`: `GET /status`, `GET /drift`, `GET /lock` (only the options the person may see are named, and `hidden` counts the rest), `POST /lock/override` (`option`; needs the capability that owns the setting, not the Config Sync capability), `POST /apply` (`items`, `allow_dangerous`, `force`, `inactive_theme`, `changeset`), `POST /undo/<id>` (`force`). Same capability, plus the one per item in [Who can do what](#who-can-do-what).
 
 ## WP-CLI
 
 | Command | What it does |
 | --- | --- |
-| `wp axle-config-sync status [--provider=] [--state=] [--format=]` | Every item and its state, plus warnings about too-broad or capped tracking patterns. Exit 1 when anything differs, 2 on conflicts |
+| `wp axle-config-sync status [--provider=] [--state=] [--format=]` | Every item and its state, plus warnings about too-broad or capped tracking patterns. Exit 1 when anything differs, except items that exist only on the site, and 2 on conflicts |
 | `wp axle-config-sync diff <item>` | File and site values, line by line |
-| `wp axle-config-sync export [<item>...] [--all] [--dir=]` | Write files |
+| `wp axle-config-sync export [<item>...] [--all] [--dir=]` | Write files. Warns when nothing was written because every provider is off |
 | `wp axle-config-sync apply [<item>...] [--all] [--dry-run] [--allow-dangerous] [--force] [--inactive-theme] [--yes]` | Apply with a change set |
-| `wp axle-config-sync undo <changeset> [--force]` | Undo |
+| `wp axle-config-sync undo <changeset> [--force]` | Undo. Items that changed since the apply need `--force` |
 | `wp axle-config-sync record start\|stop\|status\|track\|clear [--user=] [--format=]` | Record the options a settings screen changes, then track the patterns found. `track [<pattern>...]` adds the suggestions or the patterns you name |
 | `wp axle-config-sync changesets [--format=]` | Past applies |
-| `wp axle-config-sync track <option-or-pattern> [--owner=]` / `untrack` | Tracking rules |
+| `wp axle-config-sync track <option-or-pattern> [--owner=]` / `untrack` | Tracking rules. A name that has characters an option name cannot have is refused, with the cleaned form in the message |
 | `wp axle-config-sync secrets check [--dir=]` | Exit 1 when a file holds a secret |
 | `wp axle-config-sync secrets mark <item[#/pointer]>` | Mark a value as not a secret ("Not secrets" on the Track tab) |
 | `wp axle-config-sync lint [--dir=] [--rules=] [--format=] [--hook]` | Exit 1 when a file holds a secret, a hard-coded address or a risky role. `--hook` prints a pre-commit hook |
@@ -552,7 +555,7 @@ Every ability is read-only: none of them can apply, undo or export. Apply and un
 
 ## Data and privacy
 
-- `axle_config_sync_settings` (autoloaded, small): a copy of the tracking rules.
+- `axle_config_sync_settings` (autoloaded, small): a copy of the tracking rules, and while a save waits to reach `config-sync.json`, a hash of the file as `rules_pending`.
 - `axle_config_sync_state` (not autoloaded): hashes per item, last export and apply.
 - `axle_config_sync_drift` (autoloaded, small: an ID and a hash per drifted item): the drifted items of the last check, when it ran, and the last email or webhook error. It is read on admin pages for the notice, so it is autoloaded.
 - `axle_config_sync_drift_actors` (not autoloaded): who changed a tracked setting last, and when. A user ID and a time per item, 300 at most. Records of items that no longer drift are removed after the retention period.
@@ -560,13 +563,15 @@ Every ability is read-only: none of them can apply, undo or export. Apply and un
 - User meta `axle_config_sync_drift_seen` and `axle_config_sync_steps_dismissed`: what a user dismissed.
 - `axle_config_sync_lock_settings` (not autoloaded): the lock switch and how many minutes "Change it here anyway" lasts.
 - `axle_config_sync_lock_overrides` (not autoloaded): per option, when the window ends, who chose it and when. `axle_config_sync_lock_released` (not autoloaded): the items changed here anyway, kept out of drift until a deploy. Both hold a user ID.
-- `axle_config_sync_db_version`, and the transient `axle_config_sync_reachable_<hash>`, one per folder, which holds the answer of the folder check for an hour.
+- `axle_config_sync_check` and `axle_config_sync_check_last` (not autoloaded): the pages to check after an apply, and the last result. `axle_config_sync_woo_zones` (not autoloaded): the file key of each WooCommerce shipping zone, next to its zone ID.
+- `axle_config_sync_db_version`, and the transient `axle_config_sync_reachable_<hash>`, one per folder, which holds the answer of the folder check for an hour for the screen and Site Health.
+- Short-lived transients: a notice waiting for the next screen, the lock notice per user, and `axle_config_sync_rec_<user>` while a recording runs.
 - Table `{prefix}axle_config_sync_changesets`: id, created_gmt, user_id, via, environment, items_count, status, undo_of, payload.
 - Cron `axle_config_sync_purge` and `axle_config_sync_drift_check`, both daily.
 
-The privacy exporter lists a user's change sets, drift records and "Change it here anyway" records; the eraser sets their user to 0 and keeps the history. If you turn on the drift email or webhook, the changed settings (secrets masked) go to the address or server you set. Uninstall removes the options (including the lock's), the user meta, the table, the cron events and transients, on every site. It never deletes the config directory: that is your data and may be a git checkout. Delete it by hand if you do not need it.
+The privacy exporter lists a user's change sets, drift records and "Change it here anyway" records; the eraser sets their user to 0 and keeps the history. If you turn on the drift email or webhook, the changed settings (secrets masked) go to the address or server you set. Uninstall removes every option listed above, the user meta, the table, the cron events and the transients, on every site. It never deletes the config directory: that is your data and may be a git checkout. Delete it by hand if you do not need it.
 
-## Not in 1.0
+## Not supported
 
 - Network options (`wp_sitemeta`) on multisite, and WP-CFM network bundles.
 - The lock for theme mods, widgets, menus, navigation and roles (options only for now).

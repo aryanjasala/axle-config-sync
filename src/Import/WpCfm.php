@@ -238,7 +238,7 @@ final class WpCfm {
 	 *
 	 * @param string[]|null $names   Bundle names, or null for every bundle.
 	 * @param bool          $dry_run Only plan.
-	 * @return array{plan: array, written: array<string, string>, refused: array<string, string>, tracked: string[], directory: string}|\WP_Error
+	 * @return array{plan: array, written: array<string, string>, refused: array<string, string>, tracked: string[], directory: string, rules_note?: string}|\WP_Error
 	 */
 	public function import( ?array $names = null, bool $dry_run = false ) {
 		$plan   = $this->plan( $names );
@@ -284,6 +284,7 @@ final class WpCfm {
 		if ( $tracked ) {
 			$rules['options'] = array_merge( $rules['options'], $tracked );
 			$this->engine->rules()->save( $rules );
+			$result['rules_note'] = $this->engine->rules()->saved_note();
 		}
 		$result['tracked'] = $tracked;
 
