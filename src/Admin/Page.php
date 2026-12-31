@@ -501,7 +501,9 @@ final class Page implements Service {
 			$written
 				/* translators: %s: file name. */
 				? sprintf( __( 'Tracking rules saved to %s.', 'axle-config-sync' ), Rules::FILE )
-				: __( 'Tracking rules saved on this site only: the config directory cannot be written.', 'axle-config-sync' ),
+				: ( $this->engine->rules()->withheld()
+					? __( 'Tracking rules saved on this site only: the config directory may be public, so the file was not written. See the Status tab.', 'axle-config-sync' )
+					: __( 'Tracking rules saved on this site only: the config directory cannot be written.', 'axle-config-sync' ) ),
 			'track'
 		);
 	}

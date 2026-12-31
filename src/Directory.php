@@ -651,6 +651,24 @@ final class Directory {
 	}
 
 	/**
+	 * Whether a write of settings into the directory has to wait: the web
+	 * server hands the files out, or cannot be shown not to on nginx. A
+	 * WP-CLI run is not held up by an unconfirmed answer.
+	 *
+	 * @return bool
+	 */
+	public function refuses_files(): bool {
+		/** This filter is documented in Engine::served(). */
+		if ( ! (bool) apply_filters( 'axle_config_sync_refuse_when_served', true ) ) {
+			return false;
+		}
+
+		$exposure = $this->exposure();
+
+		return 'served' === $exposure || ( 'unconfirmed' === $exposure && ! ( defined( 'WP_CLI' ) && WP_CLI ) );
+	}
+
+	/**
 	 * Deletes a folder this plugin made in the temp folder, with everything in
 	 * it. Any other path is left alone.
 	 *

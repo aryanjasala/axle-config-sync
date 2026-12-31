@@ -733,7 +733,7 @@ final class Engine {
 
 		$this->write_manifest( $owners );
 		if ( null === $this->directory->read( Rules::FILE ) ) {
-			$this->rules->write_file();
+			$this->rules->write_file( true );
 		}
 
 		return array(
@@ -1297,7 +1297,7 @@ final class Engine {
 
 		$this->write_manifest( $owners );
 		if ( null === $this->directory->read( Rules::FILE ) ) {
-			$this->rules->write_file();
+			$this->rules->write_file( true );
 		}
 
 		if ( $update_state && $written ) {

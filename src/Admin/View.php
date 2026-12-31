@@ -1357,10 +1357,10 @@ final class View {
 		$filtered = array_diff( $this->drift->expected(), $saved );
 
 		// Entries for kinds of item the person may not see are counted, not listed.
-		$all    = count( $saved ) + count( $filtered );
-		$saved  = array_values( array_filter( $saved, array( $this->engine, 'may_pattern' ) ) );
+		$all      = count( $saved ) + count( $filtered );
+		$saved    = array_values( array_filter( $saved, array( $this->engine, 'may_pattern' ) ) );
 		$filtered = array_values( array_filter( $filtered, array( $this->engine, 'may_pattern' ) ) );
-		$hidden = $all - count( $saved ) - count( $filtered );
+		$hidden   = $all - count( $saved ) - count( $filtered );
 
 		echo '<section class="axle-card acs-expected" aria-labelledby="acs-expected-title"><h2 class="axle-card__title" id="acs-expected-title">' . esc_html__( 'Expected changes', 'axle-config-sync' ) . '</h2>';
 		echo '<p>' . esc_html__( 'Items a site changes on purpose, such as a counter or a notice on production. They are never reported as drift. An item ID or a pattern like options/woocommerce_* works.', 'axle-config-sync' ) . '</p>';
