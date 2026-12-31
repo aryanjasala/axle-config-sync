@@ -1665,7 +1665,7 @@ final class Engine {
 			}
 
 			foreach ( $roots as $root => $probe ) {
-				if ( 0 !== strpos( $prefix, $root ) && 0 !== strpos( $root, $prefix ) ) {
+				if ( 0 !== strpos( $prefix, $root ) && '' !== $prefix && 0 !== strpos( $root, $prefix ) ) {
 					continue;
 				}
 				if ( ! $this->person_has( $this->capabilities_for( $provider, $probe ) ) ) {
