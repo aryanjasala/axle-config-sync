@@ -1034,15 +1034,30 @@ final class Engine {
 			}
 		}
 
+		// Nothing is skipped silently: an item whose provider is off or gone stops the whole undo.
+		$off = array();
+		foreach ( array_keys( $changeset['items'] ) as $id ) {
+			if ( ! $this->registry->for_item( (string) $id ) ) {
+				$off[] = (string) $id;
+			}
+		}
+		if ( $off ) {
+			return new \WP_Error(
+				'axle_config_sync_provider_off',
+				Messages::get( 'undo_provider_off', implode( ', ', $off ) ),
+				array(
+					'status' => 409,
+					'items'  => $off,
+				)
+			);
+		}
+
 		$plan    = array();
 		$changed = array();
 		foreach ( $changeset['items'] as $id => $entry ) {
 			$provider = $this->registry->for_item( (string) $id );
-			if ( ! $provider ) {
-				continue;
-			}
-			$live  = $provider->exists( (string) $id ) ? $provider->read( (string) $id ) : null;
-			$after = null === ( $entry['after'] ?? null ) ? null : Codec::decode( $entry['after'] );
+			$live     = $provider->exists( (string) $id ) ? $provider->read( (string) $id ) : null;
+			$after    = null === ( $entry['after'] ?? null ) ? null : Codec::decode( $entry['after'] );
 			if ( ! Codec::same( $live, $after ) ) {
 				$changed[] = (string) $id;
 			}
@@ -1549,17 +1564,107 @@ final class Engine {
 	 * @return bool
 	 */
 	public function may( string $id ): bool {
-		if ( ! get_current_user_id() ) {
+		if ( ! Settings::acting_person() ) {
 			return true;
 		}
 
-		$provider = $this->registry->for_item( $id );
+		$provider = $this->registry->owner( $id );
 		if ( ! $provider ) {
 			return true;
 		}
 
+		return $this->person_has( $this->capabilities_for( $provider, $id ) );
+	}
+
+	/**
+	 * A change set row as this person may see it: the IDs of items they cannot
+	 * see are left out and counted instead.
+	 *
+	 * @param array $row A row from Changesets::recent().
+	 * @return array The row with item_ids limited and hidden_items added.
+	 */
+	public function limit_changeset( array $row ): array {
+		$ids     = array_map( 'strval', (array) ( $row['item_ids'] ?? array() ) );
+		$visible = array_values(
+			array_filter(
+				$ids,
+				function ( string $id ): bool {
+					return $this->may( $id );
+				}
+			)
+		);
+
+		$row['item_ids']     = $visible;
+		$row['hidden_items'] = count( $ids ) - count( $visible );
+
+		return $row;
+	}
+
+	/**
+	 * Whether the person may use an item pattern such as roles/*: every
+	 * provider the pattern can name has to allow them.
+	 *
+	 * @param string $pattern Item ID or pattern.
+	 * @return bool
+	 */
+	public function may_pattern( string $pattern ): bool {
+		if ( false === strpos( $pattern, '*' ) ) {
+			return $this->may( $pattern );
+		}
+		if ( ! Settings::acting_person() ) {
+			return true;
+		}
+
+		foreach ( $this->registry->all() as $name => $provider ) {
+			if ( ! Rules::matches( $name . '/x', $pattern ) && ! Rules::matches( (string) $name, $pattern ) ) {
+				continue;
+			}
+			if ( ! $this->person_has( $this->capabilities_for( $provider, $name . '/x' ) ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * What one item needs, after the filter.
+	 *
+	 * @param Providers\Provider $provider Owner of the item.
+	 * @param string             $id       Item ID.
+	 * @return string[]
+	 */
+	private function capabilities_for( Providers\Provider $provider, string $id ): array {
 		// Providers other than the built-in ones only have to meet the plugin's own capability.
 		$caps = $provider instanceof Providers\Base ? $provider->capabilities( $id ) : array( Settings::capability() );
+
+		/**
+		 * Filters the capabilities a person needs to see, apply and undo one item,
+		 * on top of the plugin's own. Return other capabilities to give a role
+		 * access to a kind of item. An empty list is ignored.
+		 *
+		 * @param string[] $caps Capabilities, all of which are needed.
+		 * @param string   $id   Item ID.
+		 */
+		$filtered = array_values(
+			array_filter(
+				array_map( 'strval', Messages::as_array( apply_filters( 'axle_config_sync_item_capabilities', $caps, $id ) ) ),
+				static function ( string $cap ): bool {
+					return '' !== trim( $cap );
+				}
+			)
+		);
+
+		return $filtered ? $filtered : $caps;
+	}
+
+	/**
+	 * Whether the signed-in person has every capability.
+	 *
+	 * @param string[] $caps Capabilities.
+	 * @return bool
+	 */
+	private function person_has( array $caps ): bool {
 		foreach ( $caps as $cap ) {
 			if ( ! current_user_can( $cap ) ) {
 				return false;

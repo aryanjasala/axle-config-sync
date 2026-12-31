@@ -266,18 +266,19 @@ final class Abilities implements Service {
 				'items' => array(
 					'type'       => 'object',
 					'properties' => array(
-						'id'          => array( 'type' => 'integer' ),
-						'created_gmt' => array( 'type' => 'string' ),
-						'user_id'     => array( 'type' => 'integer' ),
-						'via'         => array( 'type' => 'string' ),
-						'environment' => array( 'type' => 'string' ),
-						'items_count' => array( 'type' => 'integer' ),
-						'status'      => array( 'type' => 'string' ),
-						'undo_of'     => array( 'type' => 'integer' ),
-						'item_ids'    => array(
+						'id'           => array( 'type' => 'integer' ),
+						'created_gmt'  => array( 'type' => 'string' ),
+						'user_id'      => array( 'type' => 'integer' ),
+						'via'          => array( 'type' => 'string' ),
+						'environment'  => array( 'type' => 'string' ),
+						'items_count'  => array( 'type' => 'integer' ),
+						'status'       => array( 'type' => 'string' ),
+						'undo_of'      => array( 'type' => 'integer' ),
+						'item_ids'     => array(
 							'type'  => 'array',
 							'items' => array( 'type' => 'string' ),
 						),
+						'hidden_items' => array( 'type' => 'integer' ),
 					),
 				),
 			),
@@ -507,7 +508,7 @@ final class Abilities implements Service {
 	public function list_changesets( $input = null ): array {
 		$limit = max( 1, min( 100, (int) ( ( (array) $input )['limit'] ?? 20 ) ) );
 
-		return $this->engine->changesets()->recent( $limit );
+		return array_map( array( $this->engine, 'limit_changeset' ), $this->engine->changesets()->recent( $limit ) );
 	}
 
 	/**
