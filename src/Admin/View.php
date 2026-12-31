@@ -1403,6 +1403,12 @@ final class View {
 			) . '</p></div>';
 		}
 
+		// An alert carries the values of every drifted item, so only a person who may see every kind of item picks where it goes.
+		if ( ! $this->engine->may_pattern( '*' ) ) {
+			echo '<p>' . esc_html__( 'Email and webhook alerts can only be changed by a person who may see every kind of setting.', 'axle-config-sync' ) . '</p></section>';
+			return;
+		}
+
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="axle_config_sync_drift_notify">';
 		wp_nonce_field( 'axle_config_sync_drift_notify' );
 		echo '<table class="form-table" role="presentation"><tbody>';

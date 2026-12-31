@@ -867,6 +867,11 @@ final class Page implements Service {
 	public function handle_drift_notify(): void {
 		$this->guard( 'axle_config_sync_drift_notify' );
 
+		if ( ! $this->engine->may_pattern( '*' ) ) {
+			$this->done( 'error', __( 'Only a person who may see every kind of setting can change where drift alerts go.', 'axle-config-sync' ), 'track' );
+			return;
+		}
+
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Checked in guard().
 		$email    = ! empty( $_POST['email'] );
 		$email_to = isset( $_POST['email_to'] ) ? sanitize_email( wp_unslash( $_POST['email_to'] ) ) : '';

@@ -633,4 +633,22 @@ final class PermissionsFollowUpTest extends SyncTestCase {
 		$this->assertTrue( $rules->provider_on( 'memory' ), 'The switch the person may not change stays on.' );
 		$this->assertEqualsCanonicalizing( array( 'options/some_plugin_note', 'memory/editor#/key' ), $rules->all()['not_secret'] );
 	}
+
+	public function test_drift_alert_destinations_need_every_kind_of_item(): void {
+		$page = $this->page();
+		$this->lose( 'promote_users' );
+
+		$_POST  = array(
+			'email'    => '1',
+			'email_to' => 'me@example.test',
+		);
+		$notice = $this->run_handler( array( $page, 'handle_drift_notify' ) );
+		$this->assertSame( 'error', $notice['type'] );
+		$this->assertSame( '', ( new Drift( $this->engine ) )->settings()['email_to'] );
+
+		$this->has = array( 'manage_options', 'promote_users' );
+		$notice    = $this->run_handler( array( $page, 'handle_drift_notify' ) );
+		$this->assertNotSame( 'error', $notice['type'] );
+		$_POST = array();
+	}
 }
