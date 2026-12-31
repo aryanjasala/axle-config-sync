@@ -893,7 +893,7 @@ final class View {
 		$enabled  = is_array( $saved ) && ! empty( $saved['enabled'] );
 
 		echo '<section class="axle-card acs-check-settings" aria-labelledby="acs-check-settings-title"><h2 class="axle-card__title" id="acs-check-settings-title">' . esc_html__( 'Check pages after an apply', 'axle-config-sync' ) . '</h2>';
-		echo '<p>' . esc_html__( 'Name the pages that must keep working, such as the home page and the checkout. Before an apply writes anything they are loaded once; afterwards they are loaded again. A page that worked and is broken now (a server error, a critical error screen, a missing page) undoes the change set. A page that was already broken is left out, and a slow page is only reported. The requests go to this site itself.', 'axle-config-sync' ) . '</p>';
+		echo '<p>' . esc_html__( 'Name the pages that must keep working, such as the home page and the checkout. Before an apply writes anything they are loaded once; afterwards they are loaded again. A page that worked and is broken now (a server error, a critical error screen, a missing page) undoes the change set. A page that was already broken is left out, and a slow page is only reported. The requests go to the pages you name on this site and follow up to 3 redirects.', 'axle-config-sync' ) . '</p>';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="axle_config_sync_check_settings">';
 		wp_nonce_field( 'axle_config_sync_check_settings' );
 		echo '<table class="form-table" role="presentation"><tbody>';

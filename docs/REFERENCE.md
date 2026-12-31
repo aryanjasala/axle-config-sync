@@ -37,7 +37,7 @@ Where it lives:
 
 - Default: `wp-content/uploads/axle-config-sync/` (the uploads folder of the site), with an `.htaccess` deny and an empty `index.php`. Config Sync also checks whether the web server really refuses the files (see below).
 - An install that already has `wp-content/axle-config` and no folder in uploads keeps using the old folder, so an update never loses files.
-- Uploads is often left out of git. To keep the files in a repository, use `define( 'AXLE_CONFIG_SYNC_DIR', '/srv/repo/config' );` in wp-config.php. It also moves the folder outside the web root, which is best.
+- Uploads is often left out of git. To keep the files in a repository, use `define( 'AXLE_CONFIG_SYNC_DIR', '/srv/repo/config' );` in wp-config.php. Choose a path outside the web root if you can.
 - `axle_config_sync_directory` filters the path.
 
 | Folder | Single site | Multisite |
@@ -46,15 +46,15 @@ Where it lives:
 | `AXLE_CONFIG_SYNC_DIR` | The path you set | `<path>/sites/<blog_id>/` |
 | The old `wp-content/axle-config/` | Kept when it exists and uploads has no folder yet | `wp-content/axle-config/sites/<blog_id>/` |
 
-`axle_config_sync_site_directory` filters the `sites/<blog_id>` part.
+`axle_config_sync_site_directory` filters the `sites/<blog_id>` part. It also sets each site's folder in the pull request path in the repository, on every multisite.
 
-nginx ignores `.htaccess`. An export from the screen or the REST route is refused while the probe says the directory is served, and also while the check could not confirm that it is blocked on a server that ignores `.htaccess` (the "unconfirmed" refusal), so values are not written to a public URL by guesswork. WP-CLI is not refused, because the server is not known there: it prints a warning instead. `axle_config_sync_refuse_when_served` turns the refusal off, for a site where the rule is already in place. Only the answers 401, 403, 404 and 410 count as blocked. A redirect, a server error or a maintenance page counts as unconfirmed. The screen and Site Health request a probe file (`reachability-check.json`, the same type as the real files) over HTTP without sending cookies or following redirects, cache the answer for an hour, and show the result:
+nginx ignores `.htaccess`. An export (screen or WP-CLI) is refused while the probe says the directory is served. On nginx an export from the screen is also refused while the check could not confirm that the folder is blocked, so values are not written to a public URL by guesswork. In that case WP-CLI prints a warning and goes on. `axle_config_sync_refuse_when_served` turns the refusal off, for a site where the rule is already in place. Only the answers 401, 403, 404 and 410 count as blocked. A redirect, a server error or a maintenance page counts as unconfirmed. The screen and Site Health request a probe file (`reachability-check.json`, the same type as the real files) over HTTP without sending cookies or following redirects, cache the answer for an hour, and show the result:
 
 | Result | Screen | Site Health |
 | --- | --- | --- |
 | Refused | Protected | Good |
 | Served | Error, with the rule for your server | Critical |
-| Not confirmed, server is nginx | Warning with the rule, because nginx ignores the `.htaccess` that was written. An export from the screen or REST is refused | Recommended |
+| Not confirmed, server is nginx | Warning with the rule, because nginx ignores the `.htaccess` that was written. An export from the screen is refused | Recommended |
 | Not confirmed, other servers | Notice with the rule | Good, with a note |
 | Directory outside the web root | Nothing to check | Good |
 
@@ -209,7 +209,7 @@ Export refuses to write a file that still has a plain secret (for example one an
 
 ## WooCommerce shipping
 
-Off until you turn on **WooCommerce shipping** on the Track tab. Needs WooCommerce, and the `manage_woocommerce` capability on top of the plugin's own to apply or undo.
+Off until you turn on **WooCommerce shipping** on the Track tab. Needs WooCommerce, and the `manage_woocommerce` capability on top of the plugin's own to see, export, apply or undo.
 
 - A zone has no slug, so its file is named after it. The name is remembered next to the zone, so renaming a zone changes its file instead of adding one. Two zones with one name get a short code from their locations.
 - On a site that never had the file, a zone with the same name is the same zone.
@@ -225,7 +225,7 @@ Not synced: payment gateways, products, and the rate tables of other shipping pl
 
 ## WooCommerce tax
 
-Off until you turn on **WooCommerce tax** on the Track tab. Needs WooCommerce, and the `manage_woocommerce` capability on top of the plugin's own to apply or undo.
+Off until you turn on **WooCommerce tax** on the Track tab. Needs WooCommerce, and the `manage_woocommerce` capability on top of the plugin's own to see, export, apply or undo.
 
 - One file per tax class. A rate holds country, state, postcodes, cities, rate, name, priority, compound and whether it applies to shipping. No rate ID goes into a file.
 - Rates are matched by country, state, name and priority, with the same postcodes and cities first. A match is updated in place, so its ID stays. The others are added or removed.
@@ -315,7 +315,7 @@ On the Track tab, **Check pages after an apply** names the pages that must keep 
 - A page that worked before and now returns a server or client error, a critical error screen or no answer is a failure. The change set is undone by itself, and History says which page broke and which change set undid it.
 - A page that was already broken before the apply is left out, so a broken page cannot make every apply undo itself.
 - A page that only times out is reported as slow and never undoes anything: a cache warming up looks the same.
-- The requests go to this site only (a full URL on another host is dropped), one page at a time, inside a time budget. Untick **Undo the change set when a page breaks** to only report.
+- The requests go to the pages you name on this site (a full URL on another host is dropped) and follow up to 3 redirects, one page at a time, inside a time budget. Untick **Undo the change set when a page breaks** to only report.
 - The same result comes back from `wp axle-config-sync apply` (exit code 3 when it undid the change set) and from the REST apply route as `check`. Another plugin, such as Axle Smoke Test, adds its own verdict with the `axle_config_sync_check_result` filter.
 
 ## Managed in git, locked on production
@@ -365,9 +365,9 @@ Options only: theme mods, widgets, menus, navigation and roles are not locked, a
 | `axle_config_sync_check_request_args` | `array $args, string $path` | arguments of the loopback request |
 | `axle_config_sync_check_result` | `array $check, array $baseline, int $changeset` | the result; add a failure of your own |
 | `axle_config_sync_allow_wildcard` | `bool $allowed` | false, or true when `AXLE_CONFIG_SYNC_ALLOW_WILDCARD` is true: a bare `*` or a pattern with fewer than 3 fixed characters is ignored otherwise |
-| `axle_config_sync_refuse_when_served` | `bool $refuse` | true: an export is refused while the web server hands out the config directory |
+| `axle_config_sync_refuse_when_served` | `bool $refuse` | true: an export is refused while the web server hands out the config directory. Also true: an export from the screen is refused while the check could not confirm a block on nginx (WP-CLI warns instead) |
 | `axle_config_sync_directory` | `string $path` | `wp-content/uploads/axle-config-sync`, the old `wp-content/axle-config` where it is already in use, or `AXLE_CONFIG_SYNC_DIR` |
-| `axle_config_sync_site_directory` | `string $folder, int $blog_id` | `sites/<blog_id>`, for the constant and the old folder |
+| `axle_config_sync_site_directory` | `string $folder, int $blog_id` | `sites/<blog_id>`, for the constant, the old folder, and the pull request path in the repository (always on multisite) |
 | `axle_config_sync_probe_url` | `string $url` | URL of the probe file |
 | `axle_config_sync_web_server` | `string $server` | nginx, apache, litespeed, iis or unknown, from `SERVER_SOFTWARE` |
 | `axle_config_sync_environment` | `string $name, string $source` | `AXLE_CONFIG_SYNC_ENV` or `wp_get_environment_type()` |
@@ -412,7 +412,7 @@ Options only: theme mods, widgets, menus, navigation and roles are not locked, a
 | `axle_config_sync_wpcfm_max_items` | `int $max` | 2000 (1 to 20000) |
 | `axle_config_sync_wpcfm_max_file_size` | `int $bytes` | 5 MB (1 KB to 50 MB) |
 
-Example: on multisite only network admins have access by default (`manage_network_options`). Give it to site admins:
+Example: on multisite only network admins have access by default (`manage_network_options`). Give it to site admins. Roles stay with network admins, because WordPress lets only them edit users on a network:
 
 ```php
 add_filter( 'axle_config_sync_capability', fn () => 'manage_options' );
@@ -482,6 +482,19 @@ wp.hooks.addFilter( 'axleConfigSync.confirmMessage', 'my-plugin', ( message, { i
 
 A provider implements `AryanX\Axle\ConfigSync\Providers\Provider`: `items()`, `exists()`, `read()`, `write()`, `references()`, `resolve()`, `gate()`, `label()`, `danger()`, `owner()`, `summary()`, plus `file()` and `id_for_file()`. Extend `Providers\Base` for one-file-per-item behaviour, and add it through `axle_config_sync_providers`.
 
+## Who can do what
+
+Every screen, REST route and ability needs the `axle_config_sync_capability` capability. On top of that, each kind of item needs its own capability to be listed, diffed, exported, applied or undone:
+
+| Provider | Also needs |
+| --- | --- |
+| Options | `manage_options` |
+| Menus, navigation, widgets, theme mods | `edit_theme_options` |
+| Roles | `promote_users` and `edit_users` |
+| WooCommerce shipping and tax | `manage_woocommerce` |
+
+Items the person may not see are left out of the lists. Undo of a change set that holds such an item is refused with 403 before anything is written. WP-CLI and cron are not limited. On multisite WordPress lets only network admins edit users, so roles stay with them even when the filter gives the plugin to site admins.
+
 ## Abilities (WordPress 6.9+)
 
 | Ability | Annotations | Input |
@@ -494,11 +507,11 @@ A provider implements `AryanX\Axle\ConfigSync\Providers\Provider`: `items()`, `e
 | `axle-config-sync/get-lock-status` | readonly | none |
 | `axle-config-sync/preview-wp-cfm-import` | readonly | `bundles` |
 
-Every ability is read-only: none of them can apply, undo or export. Those stay on the screen, WP-CLI and REST. A client that still sends `allow_dangerous` or `force` to `preview-apply` gets a validation error, because they are no longer inputs. Permission: the `axle_config_sync_capability` capability. No ability can choose "Change it here anyway": that is a person's decision on a settings screen.
+Every ability is read-only: none of them can apply, undo or export. Apply and undo stay on the screen, WP-CLI and REST; export stays on the screen and WP-CLI. A client that still sends `allow_dangerous` or `force` to `preview-apply` gets a validation error, because they are no longer inputs. Permission: the `axle_config_sync_capability` capability, plus the one per item in [Who can do what](#who-can-do-what). No ability can choose "Change it here anyway": that is a person's decision on a settings screen.
 
 ## REST
 
-`axle-config-sync/v1`: `GET /status`, `GET /drift`, `GET /lock`, `POST /lock/override` (`option`; needs the capability that owns the setting, not the Config Sync capability), `POST /apply` (`items`, `allow_dangerous`, `force`, `inactive_theme`, `changeset`), `POST /undo/<id>` (`force`). Same capability.
+`axle-config-sync/v1`: `GET /status`, `GET /drift`, `GET /lock`, `POST /lock/override` (`option`; needs the capability that owns the setting, not the Config Sync capability), `POST /apply` (`items`, `allow_dangerous`, `force`, `inactive_theme`, `changeset`), `POST /undo/<id>` (`force`). Same capability, plus the one per item in [Who can do what](#who-can-do-what).
 
 ## WP-CLI
 

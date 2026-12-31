@@ -178,7 +178,7 @@ No. WP-CLI, cron, installs, Config Sync's own apply and undo, and a deploy that 
 
 = Does it work on multisite? =
 
-Yes, per site. Network options are not synced in this version. By default only network admins can use Config Sync. The `axle_config_sync_capability` filter gives it to site admins.
+Yes, per site. Network options are not synced in this version. By default only network admins can use Config Sync. The `axle_config_sync_capability` filter gives it to site admins. Roles stay with network admins, because WordPress lets only them edit users on a network.
 
 = What happens when I delete the plugin? =
 
