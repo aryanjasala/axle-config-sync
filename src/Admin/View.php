@@ -224,6 +224,7 @@ final class View {
 		echo '</dl></section>';
 
 		$this->web_root_notice();
+		$this->ignored_folder_notice();
 
 		if ( $this->engine->frozen() ) {
 			echo '<div class="notice notice-warning inline"><p>' . esc_html( \AryanX\Axle\ConfigSync\Messages::get( 'frozen' ) ) . '</p></div>';
@@ -283,6 +284,30 @@ final class View {
 		}
 
 		echo wp_kses( '<div class="notice ' . esc_attr( $class ) . ' inline acs-webroot acs-webroot-' . esc_attr( $reach ) . '"><p>' . esc_html( $text ) . '</p><pre>' . esc_html( $directory->nginx_rule() ) . '</pre>' . $again . '</div>', Html::allowed() );
+	}
+
+	/**
+	 * Says so when the older wp-content/axle-config folder exists next to the
+	 * folder in use, because its files are not read.
+	 */
+	private function ignored_folder_notice(): void {
+		$directory = $this->engine->directory();
+		$ignored   = $directory->ignored_folder();
+		if ( '' === $ignored ) {
+			return;
+		}
+
+		printf(
+			'<div class="notice notice-warning inline acs-ignored-folder"><p>%s</p></div>',
+			esc_html(
+				sprintf(
+					/* translators: 1: folder in use, 2: older folder that is ignored. */
+					__( 'Config Sync reads %1$s. The older folder %2$s also exists and is ignored. To use the older one, set AXLE_CONFIG_SYNC_DIR in wp-config.php to its path.', 'axle-config-sync' ),
+					$directory->path(),
+					$ignored
+				)
+			)
+		);
 	}
 
 	/**

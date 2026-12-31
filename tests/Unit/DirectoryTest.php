@@ -191,7 +191,228 @@ final class DirectoryTest extends SyncTestCase {
 			)
 		);
 
-		$this->assertSame( "location ~ ^/wp-content/uploads/(sites/[0-9]+/)?axle-config-sync/ {\n\tdeny all;\n\treturn 404;\n}", ( new Directory() )->nginx_rule() );
+		$this->assertSame( "location ~ ^/wp-content/uploads/((?:sites/)?[0-9]+/)?axle-config-sync/ {\n\tdeny all;\n\treturn 404;\n}", ( new Directory() )->nginx_rule() );
+	}
+
+	/**
+	 * Whether the printed nginx location would match a request path.
+	 *
+	 * @param string $rule Output of nginx_rule().
+	 * @param string $path Request path after nginx has removed any site prefix.
+	 * @return bool
+	 */
+	private function rule_matches( string $rule, string $path ): bool {
+		preg_match( '#^location (\^~|~) (\^?\S+) \{#', $rule, $m );
+		if ( '^~' === $m[1] ) {
+			return 0 === strpos( $path, $m[2] );
+		}
+
+		return 1 === preg_match( '#' . str_replace( '#', '\\#', $m[2] ) . '#', $path );
+	}
+
+	public function test_the_directory_filter_on_multisite_prints_a_plain_rule_for_the_folder(): void {
+		Functions\when( 'is_multisite' )->justReturn( true );
+		Functions\when( 'get_current_blog_id' )->justReturn( 2 );
+		Filters\expectApplied( 'axle_config_sync_directory' )->atLeast()->once()->andReturn( WP_CONTENT_DIR . '/private/sites/2' );
+		$directory = new Directory();
+
+		$this->assertSame( "location ^~ /wp-content/private/ {\n\tdeny all;\n\treturn 404;\n}", $directory->nginx_rule() );
+	}
+
+	public function test_the_directory_filter_on_multisite_without_a_site_folder_protects_the_folder(): void {
+		Functions\when( 'is_multisite' )->justReturn( true );
+		Filters\expectApplied( 'axle_config_sync_directory' )->atLeast()->once()->andReturn( WP_CONTENT_DIR . '/private/config' );
+
+		$this->assertSame( "location ^~ /wp-content/private/config/ {\n\tdeny all;\n\treturn 404;\n}", ( new Directory() )->nginx_rule() );
+	}
+
+	public function test_the_deny_file_goes_above_a_filtered_site_folder_on_multisite(): void {
+		$base = WP_CONTENT_DIR . '/acs-' . uniqid();
+		Functions\when( 'is_multisite' )->justReturn( true );
+		Functions\when( 'get_current_blog_id' )->justReturn( 2 );
+		Filters\expectApplied( 'axle_config_sync_directory' )->atLeast()->once()->andReturn( $base . '/sites/2' );
+
+		$this->assertTrue( ( new Directory() )->ensure() );
+		$this->assertFileExists( $base . '/.htaccess' );
+		$this->assertFileDoesNotExist( $base . '/sites/2/.htaccess' );
+		$this->remove( $base );
+	}
+
+	public function test_the_rule_on_a_subdirectory_network_matches_every_site(): void {
+		Functions\when( 'is_multisite' )->justReturn( true );
+		Functions\when( 'is_subdomain_install' )->justReturn( false );
+		Functions\when( 'get_current_blog_id' )->justReturn( 2 );
+		Functions\when( 'get_site' )->justReturn( (object) array( 'path' => '/shop/' ) );
+		Functions\when( 'get_network' )->justReturn( (object) array( 'path' => '/' ) );
+		Functions\when( 'wp_upload_dir' )->justReturn(
+			array(
+				'basedir' => WP_CONTENT_DIR . '/uploads/sites/2',
+				'baseurl' => 'https://example.test/shop/wp-content/uploads/sites/2',
+			)
+		);
+
+		$rule = ( new Directory() )->nginx_rule();
+
+		$this->assertTrue( $this->rule_matches( $rule, '/wp-content/uploads/axle-config-sync/options/admin_email.json' ), 'main site' );
+		$this->assertTrue( $this->rule_matches( $rule, '/wp-content/uploads/sites/2/axle-config-sync/options/admin_email.json' ), 'this site' );
+		$this->assertTrue( $this->rule_matches( $rule, '/wp-content/uploads/sites/9/axle-config-sync/options/admin_email.json' ), 'another site' );
+		$this->assertTrue( $this->rule_matches( $rule, '/wp-content/uploads/7/axle-config-sync/options/admin_email.json' ), 'a network from before 3.5' );
+		$this->assertFalse( $this->rule_matches( $rule, '/wp-content/uploads/2026/12/photo.jpg' ) );
+	}
+
+	public function test_the_old_folder_rule_on_a_subdirectory_network_drops_the_site_prefix(): void {
+		$legacy = WP_CONTENT_DIR . '/axle-config';
+		mkdir( $legacy, 0777, true );
+		Functions\when( 'is_multisite' )->justReturn( true );
+		Functions\when( 'is_subdomain_install' )->justReturn( false );
+		Functions\when( 'get_current_blog_id' )->justReturn( 2 );
+		Functions\when( 'get_site' )->justReturn( (object) array( 'path' => '/shop/' ) );
+		Functions\when( 'get_network' )->justReturn( (object) array( 'path' => '/' ) );
+		Functions\when( 'content_url' )->justReturn( 'https://example.test/shop/wp-content/axle-config/sites/2/' );
+
+		$this->assertStringContainsString( 'location ^~ /wp-content/axle-config/ {', ( new Directory() )->nginx_rule() );
+		$this->remove( $legacy );
+	}
+
+	public function test_an_answer_cached_for_one_folder_does_not_answer_for_another(): void {
+		$one = WP_CONTENT_DIR . '/acs-one-' . uniqid();
+		$two = WP_CONTENT_DIR . '/acs-two-' . uniqid();
+		mkdir( $one, 0777, true );
+		mkdir( $two, 0777, true );
+		$store = array();
+		Functions\when( 'get_transient' )->alias(
+			static function ( $name ) use ( &$store ) {
+				return $store[ $name ] ?? false;
+			}
+		);
+		Functions\when( 'set_transient' )->alias(
+			static function ( $name, $value ) use ( &$store ) {
+				$store[ $name ] = $value;
+				return true;
+			}
+		);
+		Functions\when( 'wp_generate_password' )->justReturn( 'token123' );
+		Functions\when( 'delete_transient' )->justReturn( true );
+		$answers = array( 404, 200 );
+		$asked   = 0;
+		Functions\when( 'wp_remote_get' )->alias(
+			static function () use ( &$asked ) {
+				++$asked;
+				return array( 'body' => 'token123' );
+			}
+		);
+		Functions\when( 'wp_remote_retrieve_response_code' )->alias(
+			static function () use ( &$answers ) {
+				return array_shift( $answers );
+			}
+		);
+		Functions\when( 'wp_remote_retrieve_body' )->justReturn( 'token123' );
+
+		$directory = new Directory();
+		$directory->use_path( $one );
+		$this->assertSame( 'blocked', $directory->reachability() );
+		$this->assertSame( 'blocked', $directory->reachability() );
+		$this->assertSame( 1, $asked, 'The second answer comes from the cache.' );
+
+		$directory->use_path( $two );
+		$this->assertSame( 'reachable', $directory->reachability(), 'The folder changed, so the cached answer does not count.' );
+		$this->assertSame( 2, $asked );
+
+		$this->assertCount( 2, $store );
+		foreach ( array_keys( $store ) as $name ) {
+			$this->assertStringStartsWith( 'axle_config_sync_reachable', $name );
+		}
+		$this->remove( $one );
+		$this->remove( $two );
+	}
+
+	public function test_an_http_probe_url_is_upgraded_when_the_site_is_served_over_https(): void {
+		$inside = WP_CONTENT_DIR . '/acs-' . uniqid();
+		mkdir( $inside, 0777, true );
+		Filters\expectApplied( 'axle_config_sync_directory' )->atLeast()->once()->andReturn( $inside );
+		Functions\when( 'content_url' )->justReturn( 'http://example.test/wp-content/' . basename( $inside ) . '/reachability-check.json' );
+		Functions\when( 'is_ssl' )->justReturn( true );
+		Functions\when( 'wp_generate_password' )->justReturn( 'token123' );
+		Functions\when( 'delete_transient' )->justReturn( true );
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 404 );
+		Functions\when( 'wp_remote_retrieve_body' )->justReturn( '' );
+		$seen = '';
+		Functions\when( 'wp_remote_get' )->alias(
+			static function ( $url ) use ( &$seen ) {
+				$seen = $url;
+				return array( 'body' => '' );
+			}
+		);
+
+		( new Directory() )->reachability( true );
+
+		$this->assertStringStartsWith( 'https://example.test/wp-content/', $seen );
+		$this->remove( $inside );
+	}
+
+	public function test_an_http_probe_url_is_upgraded_under_wp_cli_when_the_site_url_is_https(): void {
+		$inside = WP_CONTENT_DIR . '/acs-' . uniqid();
+		mkdir( $inside, 0777, true );
+		Filters\expectApplied( 'axle_config_sync_directory' )->atLeast()->once()->andReturn( $inside );
+		Functions\when( 'content_url' )->justReturn( 'http://example.test/wp-content/' . basename( $inside ) . '/reachability-check.json' );
+		Functions\when( 'wp_generate_password' )->justReturn( 'token123' );
+		Functions\when( 'delete_transient' )->justReturn( true );
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 404 );
+		Functions\when( 'wp_remote_retrieve_body' )->justReturn( '' );
+		$seen = '';
+		Functions\when( 'wp_remote_get' )->alias(
+			static function ( $url ) use ( &$seen ) {
+				$seen = $url;
+				return array( 'body' => '' );
+			}
+		);
+
+		( new Directory() )->reachability( true );
+
+		$this->assertStringStartsWith( 'https://', $seen, 'is_ssl() is false here, home_url() is https.' );
+		$this->remove( $inside );
+	}
+
+	public function test_an_http_site_keeps_its_http_probe_url(): void {
+		$inside = WP_CONTENT_DIR . '/acs-' . uniqid();
+		mkdir( $inside, 0777, true );
+		Filters\expectApplied( 'axle_config_sync_directory' )->atLeast()->once()->andReturn( $inside );
+		Functions\when( 'content_url' )->justReturn( 'http://example.test/wp-content/' . basename( $inside ) . '/reachability-check.json' );
+		Functions\when( 'home_url' )->justReturn( 'http://example.test' );
+		Functions\when( 'site_url' )->justReturn( 'http://example.test' );
+		Functions\when( 'wp_generate_password' )->justReturn( 'token123' );
+		Functions\when( 'delete_transient' )->justReturn( true );
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 404 );
+		Functions\when( 'wp_remote_retrieve_body' )->justReturn( '' );
+		$seen = '';
+		Functions\when( 'wp_remote_get' )->alias(
+			static function ( $url ) use ( &$seen ) {
+				$seen = $url;
+				return array( 'body' => '' );
+			}
+		);
+
+		( new Directory() )->reachability( true );
+
+		$this->assertStringStartsWith( 'http://', $seen );
+		$this->remove( $inside );
+	}
+
+	public function test_the_older_folder_is_named_when_both_exist(): void {
+		$legacy = WP_CONTENT_DIR . '/axle-config';
+		mkdir( $legacy, 0777, true );
+		$this->assertSame( '', ( new Directory() )->ignored_folder(), 'Only the older folder exists, so it is in use.' );
+
+		mkdir( WP_CONTENT_DIR . '/uploads/axle-config-sync', 0777, true );
+		$directory = new Directory();
+		$this->assertSame( WP_CONTENT_DIR . '/uploads/axle-config-sync', $directory->path() );
+		$this->assertSame( $legacy, $directory->ignored_folder() );
+
+		$directory->use_path( $legacy );
+		$this->assertSame( '', $directory->ignored_folder(), 'The older folder is the one in use.' );
+
+		$this->remove( WP_CONTENT_DIR . '/uploads' );
+		$this->remove( $legacy );
 	}
 
 	public function test_the_deny_file_goes_in_the_base_folder_on_multisite_with_the_old_folder(): void {

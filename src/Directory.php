@@ -106,13 +106,14 @@ final class Directory {
 	 * Where the folder is before any filter, and whether each site on
 	 * multisite needs a subfolder of it.
 	 *
-	 * @return array{path: string, per_site: bool}
+	 * @return array{path: string, per_site: bool, ignored: string} The ignored key is the older wp-content folder when both it and the new one exist.
 	 */
 	private function base(): array {
 		if ( defined( 'AXLE_CONFIG_SYNC_DIR' ) && is_string( AXLE_CONFIG_SYNC_DIR ) && '' !== AXLE_CONFIG_SYNC_DIR ) {
 			return array(
 				'path'     => untrailingslashit( wp_normalize_path( AXLE_CONFIG_SYNC_DIR ) ),
 				'per_site' => true,
+				'ignored'  => '',
 			);
 		}
 
@@ -121,18 +122,74 @@ final class Directory {
 		$current = untrailingslashit( wp_normalize_path( $basedir ) ) . '/' . self::FOLDER;
 
 		// Earlier versions kept the files next to the uploads folder, in wp-content/axle-config. An install that still has that folder and no new one keeps using it, so an update never leaves anybody's files behind.
-		$legacy = untrailingslashit( wp_normalize_path( WP_CONTENT_DIR ) ) . '/' . self::LEGACY_FOLDER;
-		if ( ! $this->fs()->is_dir( $current ) && $this->fs()->is_dir( $legacy ) ) {
+		$legacy  = untrailingslashit( wp_normalize_path( WP_CONTENT_DIR ) ) . '/' . self::LEGACY_FOLDER;
+		$has_old = $this->fs()->is_dir( $legacy );
+		if ( ! $this->fs()->is_dir( $current ) && $has_old ) {
 			return array(
 				'path'     => $legacy,
 				'per_site' => true,
+				'ignored'  => '',
 			);
 		}
 
 		return array(
 			'path'     => $current,
 			'per_site' => false,
+			'ignored'  => $has_old ? $legacy : '',
 		);
+	}
+
+	/**
+	 * The older wp-content/axle-config folder, when the default folder in
+	 * uploads is in use and the old one still exists. Its files are not read.
+	 *
+	 * @return string Absolute path, or empty.
+	 */
+	public function ignored_folder(): string {
+		$base = $this->base();
+
+		return '' !== $base['ignored'] && $this->path() === $base['path'] ? $base['ignored'] : '';
+	}
+
+	/**
+	 * Whether the directory is the default folder in uploads: no constant, no
+	 * older folder, no filter, no --dir.
+	 *
+	 * @return bool
+	 */
+	private function is_default_uploads(): bool {
+		$base = $this->base();
+
+		return ! $base['per_site'] && $this->path() === $base['path'];
+	}
+
+	/**
+	 * Turns the path of the current site into the path of the network on a
+	 * subdirectory network. The usual nginx config removes the site prefix
+	 * (/shop) before it looks at a location, and the files of every site are
+	 * under the network's /wp-content.
+	 *
+	 * @param string $path Path from the URL, with a leading slash.
+	 * @return string
+	 */
+	private function network_path( string $path ): string {
+		if ( ! is_multisite() || is_subdomain_install() ) {
+			return $path;
+		}
+
+		$site    = get_site();
+		$network = get_network();
+		if ( ! is_object( $site ) || ! is_object( $network ) ) {
+			return $path;
+		}
+
+		$from = untrailingslashit( (string) $site->path );
+		$to   = untrailingslashit( (string) $network->path );
+		if ( '' === $from || $from === $to || 0 !== strpos( $path, $from . '/wp-' ) ) {
+			return $path;
+		}
+
+		return $to . substr( $path, strlen( $from ) );
 	}
 
 	/**
@@ -282,13 +339,16 @@ final class Directory {
 		if ( '' === $path ) {
 			$path = '/wp-content/uploads/' . self::FOLDER . '/';
 		} elseif ( is_multisite() ) {
-			$folder = $this->site_folder();
+			$path = $this->network_path( $path );
+			if ( $this->is_default_uploads() ) {
+				$base = (string) preg_replace( '#(?:(?:sites/)?[0-9]+/)?' . preg_quote( self::FOLDER, '#' ) . '/$#', '', $path );
+
+				return sprintf( "location ~ ^%s((?:sites/)?[0-9]+/)?%s/ {\n\tdeny all;\n\treturn 404;\n}", str_replace( '.', '\\.', $base ), self::FOLDER );
+			}
+
+			$folder = $this->site_folder( true );
 			if ( '' !== $folder ) {
 				$path = (string) preg_replace( '#' . preg_quote( $folder, '#' ) . '/$#', '', $path );
-			} elseif ( ! $this->base()['per_site'] ) {
-				$base = (string) preg_replace( '#(?:sites/[0-9]+/)?' . preg_quote( self::FOLDER, '#' ) . '/$#', '', $path );
-
-				return sprintf( "location ~ ^%s(sites/[0-9]+/)?%s/ {\n\tdeny all;\n\treturn 404;\n}", str_replace( '.', '\\.', $base ), self::FOLDER );
 			}
 		}
 
@@ -442,7 +502,9 @@ final class Directory {
 			return 'outside';
 		}
 
-		$cached = get_transient( self::TRANSIENT );
+		// The answer belongs to one folder: a new folder, or one from an older version, is checked afresh.
+		$name   = $this->transient_name();
+		$cached = get_transient( $name );
 		if ( ! $fresh && is_string( $cached ) && '' !== $cached ) {
 			return $cached;
 		}
@@ -457,7 +519,12 @@ final class Directory {
 			 *
 			 * @param string $url Probe file URL.
 			 */
-			$url = (string) apply_filters( 'axle_config_sync_probe_url', $this->url( self::PROBE ) );
+			$url = $this->url( self::PROBE );
+			// wp_upload_dir() and WP-CLI do not follow the scheme the site is served with.
+			if ( 0 === strpos( $url, 'http:' ) && ( is_ssl() || 0 === strpos( home_url(), 'https:' ) || 0 === strpos( site_url(), 'https:' ) ) ) {
+				$url = set_url_scheme( $url, 'https' );
+			}
+			$url = (string) apply_filters( 'axle_config_sync_probe_url', $url );
 			// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.wp_remote_get_wp_remote_get -- A loopback request to this site, cached for an hour; the safe variant refuses loopback hosts.
 			$response = wp_remote_get(
 				$url,
@@ -480,21 +547,19 @@ final class Directory {
 		}
 
 		if ( $keep_unknown || 'unknown' !== $result ) {
-			set_transient( self::TRANSIENT, $result, HOUR_IN_SECONDS );
+			set_transient( $name, $result, HOUR_IN_SECONDS );
 		}
 
 		return $result;
 	}
 
 	/**
-	 * Whether the config directory is public, or cannot be confirmed to be
-	 * private on a server that ignores .htaccess. A cached "reachable" or
-	 * "unknown" is checked again, so a fixed rule is noticed.
+	 * The name of the cached answer for the folder in use.
 	 *
-	 * @return bool
+	 * @return string
 	 */
-	public function is_served(): bool {
-		return in_array( $this->exposure(), array( 'served', 'unconfirmed' ), true );
+	private function transient_name(): string {
+		return self::TRANSIENT . '_' . substr( md5( $this->path() ), 0, 12 );
 	}
 
 	/**
@@ -503,8 +568,10 @@ final class Directory {
 	 * @return string served (the web server hands the files out), unconfirmed (nginx, and the check did not get through), unknown (any other server, same) or ok.
 	 */
 	public function exposure(): string {
+		$cached = get_transient( $this->transient_name() );
 		$result = $this->reachability( false, false );
-		if ( 'reachable' === $result || 'unknown' === $result ) {
+		// A cached "reachable" or "unknown" is checked again, so a fixed rule is noticed. A fresh answer is not asked for twice.
+		if ( is_string( $cached ) && $cached === $result && in_array( $result, array( 'reachable', 'unknown' ), true ) ) {
 			$result = $this->reachability( true, false );
 		}
 
@@ -543,7 +610,7 @@ final class Directory {
 	 */
 	private function root_inside_web(): string {
 		$path   = $this->path();
-		$folder = $this->site_folder();
+		$folder = $this->is_default_uploads() ? '' : $this->site_folder( true );
 		if ( '' !== $folder && substr( $path, -strlen( $folder ) - 1 ) === '/' . $folder ) {
 			return substr( $path, 0, -strlen( $folder ) - 1 );
 		}

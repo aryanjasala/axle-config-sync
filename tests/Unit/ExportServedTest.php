@@ -153,4 +153,20 @@ final class ExportServedTest extends SyncTestCase {
 		$this->assertFileExists( $this->dir . '/memory/title.json' );
 		$this->remove( $this->dir );
 	}
+
+	public function test_a_check_with_nothing_cached_sends_one_request(): void {
+		$engine = $this->engine_with_unclear_probe( 'nginx/1.27', 0 );
+		$asked  = 0;
+		Functions\when( 'wp_remote_get' )->alias(
+			static function () use ( &$asked ) {
+				++$asked;
+				return new \WP_Error( 'http_request_failed', 'cURL error 7' );
+			}
+		);
+
+		$engine->export();
+
+		$this->assertSame( 1, $asked );
+		$this->remove( $this->dir );
+	}
 }

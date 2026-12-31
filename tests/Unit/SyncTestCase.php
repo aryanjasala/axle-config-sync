@@ -157,6 +157,13 @@ abstract class SyncTestCase extends TestCase {
 		Functions\when( 'wp_cache_set' )->justReturn( true );
 		Functions\when( 'wp_cache_delete' )->justReturn( true );
 		Functions\when( 'wp_cache_get_last_changed' )->justReturn( '1' );
+		Functions\when( 'is_ssl' )->justReturn( false );
+		Functions\when( 'is_subdomain_install' )->justReturn( true );
+		Functions\when( 'set_url_scheme' )->alias(
+			static function ( $url, $scheme = null ) {
+				return preg_replace( '#^[a-z]+://#', $scheme . '://', (string) $url );
+			}
+		);
 		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 		Functions\when( 'wp_list_pluck' )->alias(
