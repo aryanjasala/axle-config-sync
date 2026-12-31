@@ -681,7 +681,12 @@ final class Engine {
 		}
 
 		if ( '' !== $dir ) {
+			// The files and environment overrides come from the real config directory: an export into another folder still keeps the shared value at the pointers this environment overrides.
 			$this->files = array();
+			foreach ( $ids as $id ) {
+				$this->read_file( $id );
+			}
+			$this->env->overrides();
 			$this->directory->use_path( $dir );
 		}
 
