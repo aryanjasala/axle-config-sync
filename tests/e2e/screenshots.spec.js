@@ -82,6 +82,9 @@ test.describe( 'Screenshots', () => {
 	test( '8: managed in git', async () => {
 		await page.goto( '/wp-admin/options-discussion.php' );
 		await expect( page.locator( '.axle-managed-summary' ) ).toBeVisible();
+		// The list of managed settings starts collapsed: open it so the override button shows.
+		await page.locator( '.axle-managed-summary summary' ).click();
+		await expect( page.getByRole( 'button', { name: 'Change it here anyway' } ).first() ).toBeVisible();
 		await shot( page, 8, { fullPage: true } );
 	} );
 } );
