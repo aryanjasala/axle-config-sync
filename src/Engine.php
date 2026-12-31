@@ -112,6 +112,13 @@ final class Engine {
 	private array $files = array();
 
 	/**
+	 * Core option names as a lookup, built on first use.
+	 *
+	 * @var array<string, int>|null
+	 */
+	private ?array $core_names = null;
+
+	/**
 	 * Sets up the engine.
 	 *
 	 * @param Directory  $directory  The config directory.
@@ -236,7 +243,8 @@ final class Engine {
 	 * Forgets parsed files and environment values read in this request.
 	 */
 	public function flush(): void {
-		$this->files = array();
+		$this->files      = array();
+		$this->core_names = null;
 		$this->env->flush();
 		$this->refs->flush();
 	}
@@ -356,7 +364,7 @@ final class Engine {
 	 */
 	public function row( string $id, array $args = array() ): ?array {
 		$provider = $this->registry->for_item( $id );
-		if ( ! $provider || ! $this->allowed( $id ) ) {
+		if ( ! $provider || ! $this->allowed( $id ) || ! $this->may( $id ) || ! $this->known( $id ) ) {
 			return null;
 		}
 
@@ -595,6 +603,10 @@ final class Engine {
 			$none['error'] = Messages::get( 'never_sync' );
 			return $none;
 		}
+		if ( ! $this->may( $id ) ) {
+			$none['error'] = Messages::get( 'item_unseen' );
+			return $none;
+		}
 
 		try {
 			$value = $this->portable( $provider, $id, $live );
@@ -646,15 +658,35 @@ final class Engine {
 	 *
 	 * @param string[]|null $ids Item IDs, or null for every item on the site.
 	 * @param string        $dir Another folder, or empty for the config directory.
+	 * @param bool          $only_known Refuse options that are not core settings, not tracked and have no file.
 	 * @return array{written: array<string, string>, refused: array<string, string>, directory: string}|\WP_Error
 	 */
-	public function export( ?array $ids = null, string $dir = '' ) {
+	public function export( ?array $ids = null, string $dir = '', bool $only_known = true ) {
+		if ( null === $ids ) {
+			$ids = array();
+			foreach ( $this->registry->enabled() as $provider ) {
+				$ids = array_merge( $ids, $provider->items() );
+			}
+		}
+		$ids = array_values( array_unique( array_map( array( $this, 'normalize_id' ), $ids ) ) );
+
+		// Decided here, while the config directory is still the one with the files.
+		$unknown = array();
+		if ( $only_known ) {
+			foreach ( $ids as $id ) {
+				if ( ! $this->known( $id ) ) {
+					$unknown[] = $id;
+				}
+			}
+		}
+
 		if ( '' !== $dir ) {
+			$this->files = array();
 			$this->directory->use_path( $dir );
 		}
 
 		try {
-			return $this->export_to_directory( $ids, '' === $dir );
+			return $this->export_to_directory( $ids, '' === $dir, $unknown );
 		} finally {
 			$this->directory->use_path( '' );
 			$this->files = array();
@@ -674,8 +706,9 @@ final class Engine {
 			return new \WP_Error( 'axle_config_sync_not_writable', Messages::get( 'not_writable', $this->directory->path() ), array( 'status' => 500 ) );
 		}
 
-		if ( $this->served() ) {
-			return new \WP_Error( 'axle_config_sync_served', Messages::get( 'directory_served', $this->directory->nginx_rule() ), array( 'status' => 500 ) );
+		$refused = $this->served();
+		if ( null !== $refused ) {
+			return $refused;
 		}
 
 		$written = array();
@@ -747,37 +780,47 @@ final class Engine {
 	/**
 	 * Builds a zip of exported files in a temporary folder.
 	 *
-	 * @param string[]|null $ids Item IDs, or null for all.
+	 * @param string[]|null $ids        Item IDs, or null for all.
+	 * @param bool          $only_known Refuse options that are not core settings, not tracked and have no file.
 	 * @return string|\WP_Error Path to the zip.
 	 */
-	public function export_zip( ?array $ids = null ) {
+	public function export_zip( ?array $ids = null, bool $only_known = true ) {
 		if ( ! class_exists( 'ZipArchive' ) ) {
 			return new \WP_Error( 'axle_config_sync_no_zip', __( 'This server has no ZipArchive, so a zip cannot be built.', 'axle-config-sync' ) );
 		}
 
-		$folder = trailingslashit( get_temp_dir() ) . 'axle-config-sync-' . wp_generate_password( 12, false );
-		$result = $this->export( $ids, $folder );
-		if ( is_wp_error( $result ) ) {
-			return $result;
-		}
-
+		$folder   = trailingslashit( get_temp_dir() ) . 'axle-config-sync-' . wp_generate_password( 12, false );
 		$zip_file = $folder . '.zip';
-		$zip      = new \ZipArchive();
-		if ( true !== $zip->open( $zip_file, \ZipArchive::CREATE | \ZipArchive::OVERWRITE ) ) {
-			return new \WP_Error( 'axle_config_sync_zip', __( 'The zip could not be created.', 'axle-config-sync' ) );
-		}
 
-		$this->directory->use_path( $folder );
-		foreach ( $this->directory->files() as $relative ) {
-			$zip->addFile( $folder . '/' . $relative, 'axle-config/' . $relative );
-		}
-		$zip->close();
-		foreach ( $this->directory->files() as $relative ) {
-			$this->directory->delete( $relative );
-		}
-		$this->directory->use_path( '' );
+		try {
+			$result = $this->export( $ids, $folder, $only_known );
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
 
-		return $zip_file;
+			$zip = new \ZipArchive();
+			if ( true !== $zip->open( $zip_file, \ZipArchive::CREATE | \ZipArchive::OVERWRITE ) ) {
+				return new \WP_Error( 'axle_config_sync_zip', __( 'The zip could not be created.', 'axle-config-sync' ) );
+			}
+
+			$this->directory->use_path( $folder );
+			foreach ( $this->directory->files() as $relative ) {
+				$zip->addFile( $folder . '/' . $relative, 'axle-config/' . $relative );
+			}
+			$this->directory->use_path( '' );
+
+			// The files are read when the zip closes, so the folder stays until then.
+			if ( ! $zip->close() ) {
+				wp_delete_file( $zip_file );
+
+				return new \WP_Error( 'axle_config_sync_zip', __( 'The zip could not be created.', 'axle-config-sync' ) );
+			}
+
+			return $zip_file;
+		} finally {
+			$this->directory->use_path( '' );
+			$this->directory->remove_tree( $folder );
+		}
 	}
 
 	/**
@@ -853,7 +896,12 @@ final class Engine {
 		$conflicts = array();
 		$dangerous = array();
 		$skipped   = array();
-		$to_apply  = array();
+		foreach ( array_unique( array_map( array( $this, 'normalize_id' ), $ids ) ) as $id ) {
+			if ( ! isset( $rows[ $id ] ) && ! $this->may( $id ) ) {
+				$skipped[ $id ] = Messages::get( 'item_forbidden' );
+			}
+		}
+		$to_apply = array();
 		foreach ( $rows as $id => $row ) {
 			if ( 'blocked' === $row['action'] ) {
 				$skipped[ $id ] = implode( ' ', $row['problems'] );
@@ -989,15 +1037,37 @@ final class Engine {
 			return new \WP_Error( 'axle_config_sync_not_applied', __( 'This change set was already undone or rolled back.', 'axle-config-sync' ), array( 'status' => 409 ) );
 		}
 
+		// Before anything is read or written: a change set that holds one item the person may not change is refused whole.
+		foreach ( array_keys( $changeset['items'] ) as $id ) {
+			if ( ! $this->may( (string) $id ) ) {
+				return new \WP_Error( 'axle_config_sync_forbidden', Messages::get( 'undo_forbidden' ), array( 'status' => 403 ) );
+			}
+		}
+
+		// Nothing is skipped silently: an item whose provider is off or gone stops the whole undo.
+		$off = array();
+		foreach ( array_keys( $changeset['items'] ) as $id ) {
+			if ( ! $this->registry->for_item( (string) $id ) ) {
+				$off[] = (string) $id;
+			}
+		}
+		if ( $off ) {
+			return new \WP_Error(
+				'axle_config_sync_provider_off',
+				Messages::get( 'undo_provider_off', implode( ', ', $off ) ),
+				array(
+					'status' => 409,
+					'items'  => $off,
+				)
+			);
+		}
+
 		$plan    = array();
 		$changed = array();
 		foreach ( $changeset['items'] as $id => $entry ) {
 			$provider = $this->registry->for_item( (string) $id );
-			if ( ! $provider ) {
-				continue;
-			}
-			$live  = $provider->exists( (string) $id ) ? $provider->read( (string) $id ) : null;
-			$after = null === ( $entry['after'] ?? null ) ? null : Codec::decode( $entry['after'] );
+			$live     = $provider->exists( (string) $id ) ? $provider->read( (string) $id ) : null;
+			$after    = null === ( $entry['after'] ?? null ) ? null : Codec::decode( $entry['after'] );
 			if ( ! Codec::same( $live, $after ) ) {
 				$changed[] = (string) $id;
 			}
@@ -1129,45 +1199,60 @@ final class Engine {
 	}
 
 	/**
-	 * Whether the config directory is handed out over HTTP, so writing values
-	 * into it would publish them.
+	 * Refuses a write into the config directory while the web server may hand
+	 * it out, so values are not published. Under WP-CLI the server is not
+	 * known, so an unconfirmed answer is a warning there.
 	 *
-	 * @return bool
+	 * @return \WP_Error|null The refusal, or null when the write may go ahead.
 	 */
-	private function served(): bool {
+	private function served(): ?\WP_Error {
 		/**
 		 * Filters whether an export is refused while the web server hands out the
-		 * config directory. Turn it off only when the check cannot work on this
+		 * config directory, or cannot be confirmed to refuse it on a server that
+		 * ignores .htaccess. Turn it off only when the check cannot work on this
 		 * host and you have protected the directory another way.
 		 *
 		 * @param bool $refuse Default true.
 		 */
-		return (bool) apply_filters( 'axle_config_sync_refuse_when_served', true ) && $this->directory->is_served();
+		if ( ! (bool) apply_filters( 'axle_config_sync_refuse_when_served', true ) ) {
+			return null;
+		}
+
+		$exposure = $this->directory->exposure();
+		if ( 'served' === $exposure ) {
+			return new \WP_Error( 'axle_config_sync_served', Messages::get( 'directory_served', $this->directory->nginx_rule() ), array( 'status' => 500 ) );
+		}
+
+		$cli = defined( 'WP_CLI' ) && WP_CLI && class_exists( '\WP_CLI' );
+		if ( 'unconfirmed' === $exposure && ! $cli ) {
+			return new \WP_Error( 'axle_config_sync_served', Messages::get( 'served_unsure', $this->directory->nginx_rule() ), array( 'status' => 500 ) );
+		}
+		if ( $cli && in_array( $exposure, array( 'unconfirmed', 'unknown' ), true ) && $this->directory->inside_web_root() ) {
+			\WP_CLI::warning( Messages::get( 'served_unsure_cli' ) );
+		}
+
+		return null;
 	}
 
 	/**
 	 * Export into the current directory.
 	 *
-	 * @param string[]|null $ids          Item IDs, or null for all on the site.
-	 * @param bool          $update_state Record the sync (the real config directory only).
+	 * @param string[] $ids          Item IDs.
+	 * @param bool     $update_state Record the sync (the real config directory only).
+	 * @param string[] $unknown      Options that are not tracked and have no file: refused.
 	 * @return array|\WP_Error
 	 */
-	private function export_to_directory( ?array $ids, bool $update_state ) {
+	private function export_to_directory( array $ids, bool $update_state, array $unknown = array() ) {
 		if ( ! $this->directory->ensure() ) {
 			return new \WP_Error( 'axle_config_sync_not_writable', Messages::get( 'not_writable', $this->directory->path() ), array( 'status' => 500 ) );
 		}
 
-		if ( $update_state && $this->served() ) {
-			return new \WP_Error( 'axle_config_sync_served', Messages::get( 'directory_served', $this->directory->nginx_rule() ), array( 'status' => 500 ) );
-		}
-
-		if ( null === $ids ) {
-			$ids = array();
-			foreach ( $this->registry->enabled() as $provider ) {
-				$ids = array_merge( $ids, $provider->items() );
+		if ( $update_state ) {
+			$refused = $this->served();
+			if ( null !== $refused ) {
+				return $refused;
 			}
 		}
-		$ids = array_values( array_unique( array_map( array( $this, 'normalize_id' ), $ids ) ) );
 
 		$written = array();
 		$refused = array();
@@ -1176,6 +1261,14 @@ final class Engine {
 			$provider = $this->registry->for_item( $id );
 			if ( ! $provider || ! $this->allowed( $id ) ) {
 				$refused[ $id ] = Messages::get( 'never_sync' );
+				continue;
+			}
+			if ( in_array( $id, $unknown, true ) ) {
+				$refused[ $id ] = Messages::get( 'not_tracked' );
+				continue;
+			}
+			if ( ! $this->may( $id ) ) {
+				$refused[ $id ] = Messages::get( 'item_unseen' );
 				continue;
 			}
 			if ( ! $provider->exists( $id ) ) {
@@ -1492,6 +1585,147 @@ final class Engine {
 	 */
 	private function allowed( string $id ): bool {
 		return 0 !== strpos( $id, 'options/' ) || Providers\Options::allowed( substr( $id, 8 ) );
+	}
+
+	/**
+	 * Whether the signed-in person has the capabilities that own this kind of
+	 * item: the ones core asks for on its own screens. WP-CLI and cron have
+	 * nobody signed in and already have the whole server, so they pass.
+	 *
+	 * @param string $id Item ID.
+	 * @return bool
+	 */
+	public function may( string $id ): bool {
+		if ( ! Settings::acting_person() ) {
+			return true;
+		}
+
+		$provider = $this->registry->owner( $id );
+		if ( ! $provider ) {
+			return true;
+		}
+
+		return $this->person_has( $this->capabilities_for( $provider, $id ) );
+	}
+
+	/**
+	 * A change set row as this person may see it: the IDs of items they cannot
+	 * see are left out and counted instead.
+	 *
+	 * @param array $row A row from Changesets::recent().
+	 * @return array The row with item_ids limited and hidden_items added.
+	 */
+	public function limit_changeset( array $row ): array {
+		$ids     = array_map( 'strval', (array) ( $row['item_ids'] ?? array() ) );
+		$visible = array_values(
+			array_filter(
+				$ids,
+				function ( string $id ): bool {
+					return $this->may( $id );
+				}
+			)
+		);
+
+		$row['item_ids']     = $visible;
+		$row['hidden_items'] = count( $ids ) - count( $visible );
+
+		return $row;
+	}
+
+	/**
+	 * Whether the person may use an item pattern such as roles/*: every
+	 * provider the pattern can name has to allow them.
+	 *
+	 * @param string $pattern Item ID or pattern.
+	 * @return bool
+	 */
+	public function may_pattern( string $pattern ): bool {
+		if ( false === strpos( $pattern, '*' ) ) {
+			return $this->may( $pattern );
+		}
+		if ( ! Settings::acting_person() ) {
+			return true;
+		}
+
+		foreach ( $this->registry->all() as $name => $provider ) {
+			if ( ! Rules::matches( $name . '/x', $pattern ) && ! Rules::matches( (string) $name, $pattern ) ) {
+				continue;
+			}
+			if ( ! $this->person_has( $this->capabilities_for( $provider, $name . '/x' ) ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * What one item needs, after the filter.
+	 *
+	 * @param Providers\Provider $provider Owner of the item.
+	 * @param string             $id       Item ID.
+	 * @return string[]
+	 */
+	private function capabilities_for( Providers\Provider $provider, string $id ): array {
+		// Providers other than the built-in ones only have to meet the plugin's own capability.
+		$caps = $provider instanceof Providers\Base ? $provider->capabilities( $id ) : array( Settings::capability() );
+
+		/**
+		 * Filters the capabilities a person needs to see, apply and undo one item,
+		 * on top of the plugin's own. Return other capabilities to give a role
+		 * access to a kind of item. An empty list is ignored.
+		 *
+		 * @param string[] $caps Capabilities, all of which are needed.
+		 * @param string   $id   Item ID.
+		 */
+		$filtered = array_values(
+			array_filter(
+				array_map( 'strval', Messages::as_array( apply_filters( 'axle_config_sync_item_capabilities', $caps, $id ) ) ),
+				static function ( string $cap ): bool {
+					return '' !== trim( $cap );
+				}
+			)
+		);
+
+		return $filtered ? $filtered : $caps;
+	}
+
+	/**
+	 * Whether the signed-in person has every capability.
+	 *
+	 * @param string[] $caps Capabilities.
+	 * @return bool
+	 */
+	private function person_has( array $caps ): bool {
+		foreach ( $caps as $cap ) {
+			if ( ! current_user_can( $cap ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Whether an item is one this plugin handles: anything but an option, or an
+	 * option that is a core setting, matches a tracking rule or has a file.
+	 * Other options are not shown, diffed, downloaded or exported from here.
+	 *
+	 * @param string $id Item ID.
+	 * @return bool
+	 */
+	public function known( string $id ): bool {
+		if ( 0 !== strpos( $id, 'options/' ) ) {
+			return true;
+		}
+
+		if ( null === $this->core_names ) {
+			$this->core_names = array_flip( Providers\Options::core_names() );
+		}
+
+		$name = substr( $id, 8 );
+
+		return isset( $this->core_names[ $name ] ) || $this->rules->is_tracked( $name ) || null !== $this->read_file( $id );
 	}
 
 	/**

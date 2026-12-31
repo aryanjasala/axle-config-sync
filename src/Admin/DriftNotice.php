@@ -78,7 +78,7 @@ final class DriftNotice implements Service {
 		}
 
 		$count = $this->drift->count();
-		$ids   = array_slice( array_keys( $this->drift->state()['items'] ), 0, 3 );
+		$ids   = array_slice( array_keys( $this->drift->visible() ), 0, 3 );
 		$more  = $count - count( $ids );
 		$list  = implode( ', ', $ids ) . ( $more > 0 ? sprintf( /* translators: %d: number of further items. */ __( ' and %d more', 'axle-config-sync' ), $more ) : '' );
 

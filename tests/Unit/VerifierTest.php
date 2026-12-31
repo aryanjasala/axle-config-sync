@@ -169,4 +169,21 @@ final class VerifierTest extends TestCase {
 
 		$this->assertFalse( Verifier::settings()['auto_undo'] );
 	}
+
+	public function test_the_page_request_asks_core_whether_to_check_the_certificate(): void {
+		$this->enable( '/' );
+		$seen = array();
+		Functions\when( 'wp_remote_get' )->alias(
+			static function ( $url, $args ) use ( &$seen ) {
+				$seen = $args;
+				return array( 'code' => 200 );
+			}
+		);
+		Filters\expectApplied( 'https_local_ssl_verify' )->atLeast()->once()->with( false )->andReturn( true );
+
+		( new Verifier() )->baseline();
+
+		$this->assertTrue( $seen['sslverify'] );
+		$this->assertSame( 3, $seen['redirection'] );
+	}
 }

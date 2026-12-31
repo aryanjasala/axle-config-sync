@@ -45,6 +45,7 @@ test.describe( 'Managed in git, locked on production', () => {
 		await saveTitle( page, 'Typed on production' );
 		await expect( page.locator( '.axle-lock-notice' ) ).toContainText( 'Not saved' );
 		await expect( page.locator( '.axle-lock-notice' ) ).toContainText( 'blogname' );
+		await expect( page.locator( '.notice-error.axle-lock-notice' ) ).toHaveClass( /is-dismissible/ );
 		expect( option( 'blogname' ) ).toBe( 'E2E' );
 
 		// A setting git does not own saves as usual.
@@ -195,13 +196,13 @@ test.describe( 'Managed in git, locked on production', () => {
 
 		// Fail open: the config directory cannot be read.
 		wp( 'option', 'update', 'blogname', 'E2E' );
-		wpEval( 'rename( WP_CONTENT_DIR . "/axle-config", WP_CONTENT_DIR . "/axle-config-away" );' );
+		wpEval( '$d = wp_upload_dir()["basedir"] . "/axle-config-sync"; rename( $d, $d . "-away" );' );
 		try {
 			await saveTitle( page, 'Directory gone' );
 			await expect( page.locator( '.axle-lock-notice' ) ).toHaveCount( 0 );
 			expect( option( 'blogname' ) ).toBe( 'Directory gone' );
 		} finally {
-			wpEval( 'if ( is_dir( WP_CONTENT_DIR . "/axle-config-away" ) ) { rename( WP_CONTENT_DIR . "/axle-config-away", WP_CONTENT_DIR . "/axle-config" ); }' );
+			wpEval( '$d = wp_upload_dir()["basedir"] . "/axle-config-sync"; if ( is_dir( $d . "-away" ) ) { rename( $d . "-away", $d ); }' );
 		}
 	} );
 

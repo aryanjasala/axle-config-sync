@@ -7,6 +7,7 @@
 
 namespace AryanX\Axle\ConfigSync\Providers;
 
+use AryanX\Axle\ConfigSync\Directory;
 use AryanX\Axle\ConfigSync\References;
 
 defined( 'ABSPATH' ) || exit;
@@ -17,13 +18,14 @@ defined( 'ABSPATH' ) || exit;
 abstract class Base implements Provider {
 
 	/**
-	 * Whether an item ID belongs to this provider.
+	 * Whether an item ID belongs to this provider. An ID whose file would not
+	 * stay inside the config directory belongs to nobody.
 	 *
 	 * @param string $id Item ID.
 	 * @return bool
 	 */
 	public function owns( string $id ): bool {
-		return 0 === strpos( $id, $this->name() . '/' ) && '' !== $this->key( $id );
+		return 0 === strpos( $id, $this->name() . '/' ) && '' !== $this->key( $id ) && Directory::is_safe( $this->file( $id ) );
 	}
 
 	/**
@@ -99,6 +101,17 @@ abstract class Base implements Provider {
 	 */
 	public function gate( string $id, array $args ): string {
 		return '';
+	}
+
+	/**
+	 * The capabilities a person needs to see, apply and undo one item, on top of
+	 * the plugin's own. Core asks for the same ones on its own screens.
+	 *
+	 * @param string $id Item ID.
+	 * @return string[]
+	 */
+	public function capabilities( string $id ): array {
+		return array( 'manage_options' );
 	}
 
 	/**

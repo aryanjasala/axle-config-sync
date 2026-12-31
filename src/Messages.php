@@ -90,6 +90,9 @@ final class Messages {
 			'pr_api'             => __( 'GitHub refused the request (%1$s): %2$s', 'axle-config-sync' ),
 			/* translators: %s: nginx rule. */
 			'directory_served'   => __( 'Not exported: the web server hands out the config directory, so anyone could download the files. Add this rule to the server block of the site config, reload nginx, then try again. Or move the directory outside the web root with AXLE_CONFIG_SYNC_DIR in wp-config.php. %s', 'axle-config-sync' ),
+			/* translators: %s: nginx rule. */
+			'served_unsure'      => __( 'Not exported: this site runs on nginx, which ignores the .htaccess file Config Sync wrote, and the check that would show whether the config directory is public did not get through. Add this rule to the server block of the site config, reload nginx, then try again. Or move the directory outside the web root with AXLE_CONFIG_SYNC_DIR in wp-config.php. If the rule is already in place, return false from the axle_config_sync_refuse_when_served filter. %s', 'axle-config-sync' ),
+			'served_unsure_cli'  => __( 'The config directory is inside the web root, and the check that would show whether the web server hands it out did not get through. Make sure the directory is denied, or move it outside the web root with AXLE_CONFIG_SYNC_DIR.', 'axle-config-sync' ),
 			/* translators: %s: JSON pointers. */
 			'secret_in_file'     => __( 'Not written: a secret is still in plain text at %s. Mark it "not a secret" on the Track tab, or keep it out of the value.', 'axle-config-sync' ),
 			/* translators: 1: number of pages. */
@@ -105,6 +108,12 @@ final class Messages {
 			/* translators: 1: pattern, 2: limit. */
 			'pattern_capped'     => __( 'The pattern "%1$s" matches more than %2$d options, so only the first %2$d are tracked. Narrow it, or raise the limit with the axle_config_sync_pattern_limit filter.', 'axle-config-sync' ),
 			'never_sync'         => __( 'This item is never synced.', 'axle-config-sync' ),
+			'item_forbidden'     => __( 'You are not allowed to change this item.', 'axle-config-sync' ),
+			'item_unseen'        => __( 'You do not have the capability to see this item.', 'axle-config-sync' ),
+			'undo_forbidden'     => __( 'This change set includes items you are not allowed to change, so you cannot undo it.', 'axle-config-sync' ),
+			/* translators: %s: item IDs. */
+			'undo_provider_off'  => __( 'This change set includes items whose kind of setting is switched off on the Track tab: %s. Turn it on first, then undo.', 'axle-config-sync' ),
+			'not_tracked'        => __( 'This option is not tracked, so it is not exported. Track it first.', 'axle-config-sync' ),
 			'bad_file'           => __( 'The file is not valid JSON for this plugin.', 'axle-config-sync' ),
 			'woo_inactive'       => __( 'WooCommerce is not active on this site. The file is kept.', 'axle-config-sync' ),
 			/* translators: %s: capability. */

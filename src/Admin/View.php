@@ -224,6 +224,7 @@ final class View {
 		echo '</dl></section>';
 
 		$this->web_root_notice();
+		$this->ignored_folder_notice();
 
 		if ( $this->engine->frozen() ) {
 			echo '<div class="notice notice-warning inline"><p>' . esc_html( \AryanX\Axle\ConfigSync\Messages::get( 'frozen' ) ) . '</p></div>';
@@ -283,6 +284,30 @@ final class View {
 		}
 
 		echo wp_kses( '<div class="notice ' . esc_attr( $class ) . ' inline acs-webroot acs-webroot-' . esc_attr( $reach ) . '"><p>' . esc_html( $text ) . '</p><pre>' . esc_html( $directory->nginx_rule() ) . '</pre>' . $again . '</div>', Html::allowed() );
+	}
+
+	/**
+	 * Says so when the older wp-content/axle-config folder exists next to the
+	 * folder in use, because its files are not read.
+	 */
+	private function ignored_folder_notice(): void {
+		$directory = $this->engine->directory();
+		$ignored   = $directory->ignored_folder();
+		if ( '' === $ignored ) {
+			return;
+		}
+
+		printf(
+			'<div class="notice notice-warning inline acs-ignored-folder"><p>%s</p></div>',
+			esc_html(
+				sprintf(
+					/* translators: 1: folder in use, 2: older folder that is ignored. */
+					__( 'Config Sync reads %1$s. The older folder %2$s also exists and is ignored. To use the older one, set AXLE_CONFIG_SYNC_DIR in wp-config.php to its path.', 'axle-config-sync' ),
+					$directory->path(),
+					$ignored
+				)
+			)
+		);
 	}
 
 	/**
@@ -937,15 +962,21 @@ final class View {
 		}
 		echo '</tr></thead><tbody>';
 		foreach ( $rows as $row ) {
+			$row  = $this->engine->limit_changeset( $row );
 			$user = $row['user_id'] ? get_userdata( $row['user_id'] ) : false;
 			echo '<tr data-changeset="' . esc_attr( (string) $row['id'] ) . '">';
 			echo '<td>#' . esc_html( (string) $row['id'] ) . ( $row['undo_of'] ? ' <span class="acs-undo-of">' . esc_html( sprintf( /* translators: %d: change set ID. */ __( 'undo of #%d', 'axle-config-sync' ), $row['undo_of'] ) ) . '</span>' : '' ) . '</td>';
 			echo wp_kses( '<td>' . AxleUi::relative_time( (int) strtotime( $row['created_gmt'] . ' UTC' ) ) . '</td>', Html::allowed() );
 			echo '<td>' . esc_html( $user ? $user->display_name : '' ) . '</td>';
 			echo '<td>' . esc_html( $row['via'] ) . ' <span class="acs-envname">' . esc_html( $row['environment'] ) . '</span></td>';
-			echo '<td>' . esc_html( (string) $row['items_count'] ) . ' <span class="acs-item-ids">' . esc_html( implode( ', ', array_slice( $row['item_ids'], 0, 5 ) ) . ( count( $row['item_ids'] ) > 5 ? ', ...' : '' ) ) . '</span></td>';
+			echo '<td>' . esc_html( (string) $row['items_count'] ) . ' <span class="acs-item-ids">' . esc_html( implode( ', ', array_slice( $row['item_ids'], 0, 5 ) ) . ( count( $row['item_ids'] ) > 5 ? ', ...' : '' ) ) . '</span>';
+			if ( $row['hidden_items'] > 0 ) {
+				echo ' <span class="acs-item-hidden">' . esc_html( sprintf( /* translators: %d: number of items. */ _n( 'and %d item you cannot see', 'and %d items you cannot see', $row['hidden_items'], 'axle-config-sync' ), $row['hidden_items'] ) ) . '</span>';
+			}
+			echo '</td>';
 			echo '<td><span class="axle-badge axle-badge--' . esc_attr( $tones[ $row['status'] ] ?? 'neutral' ) . '">' . esc_html( $statuses[ $row['status'] ] ?? $row['status'] ) . '</span></td><td>';
-			if ( 'applied' === $row['status'] ) {
+			// Undo is all or nothing, so a person who cannot change every item gets no button.
+			if ( 'applied' === $row['status'] && 0 === $row['hidden_items'] ) {
 				$this->undo_button( (int) $row['id'], $undo_anyway === (int) $row['id'], $open === (int) $row['id'] || $undo_anyway === (int) $row['id'], (int) $row['items_count'] );
 			}
 			echo '</td></tr>';

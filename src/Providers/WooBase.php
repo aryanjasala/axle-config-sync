@@ -10,6 +10,7 @@ namespace AryanX\Axle\ConfigSync\Providers;
 use AryanX\Axle\ConfigSync\Codec;
 use AryanX\Axle\ConfigSync\Messages;
 use AryanX\Axle\ConfigSync\References;
+use AryanX\Axle\ConfigSync\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -44,6 +45,17 @@ abstract class WooBase extends Base {
 	}
 
 	/**
+	 * Shipping and tax need the shop capability to read as well as to change.
+	 *
+	 * @param string $id Item ID.
+	 * @return string[]
+	 */
+	public function capabilities( string $id ): array {
+		// Without WooCommerce nobody has its capability, and the files are kept and shown as blocked.
+		return $this->active() ? array( self::capability() ) : array( 'manage_options' );
+	}
+
+	/**
 	 * Nothing to turn into a reference.
 	 *
 	 * @param string     $id    Item ID.
@@ -68,7 +80,7 @@ abstract class WooBase extends Base {
 		}
 
 		// WP-CLI without --user has nobody signed in, and already has the whole server.
-		return get_current_user_id() && ! current_user_can( self::capability() ) ? Messages::get( 'woo_capability', self::capability() ) : '';
+		return Settings::acting_person() && ! current_user_can( self::capability() ) ? Messages::get( 'woo_capability', self::capability() ) : '';
 	}
 
 	/**

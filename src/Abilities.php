@@ -88,7 +88,7 @@ final class Abilities implements Service {
 			self::CATEGORY,
 			array(
 				'label'       => __( 'Axle Config Sync', 'axle-config-sync' ),
-				'description' => __( 'Keep site settings in files, see what differs from the live site, and apply or undo changes.', 'axle-config-sync' ),
+				'description' => __( 'See how the settings files differ from the live site.', 'axle-config-sync' ),
 			)
 		);
 	}
@@ -266,18 +266,19 @@ final class Abilities implements Service {
 				'items' => array(
 					'type'       => 'object',
 					'properties' => array(
-						'id'          => array( 'type' => 'integer' ),
-						'created_gmt' => array( 'type' => 'string' ),
-						'user_id'     => array( 'type' => 'integer' ),
-						'via'         => array( 'type' => 'string' ),
-						'environment' => array( 'type' => 'string' ),
-						'items_count' => array( 'type' => 'integer' ),
-						'status'      => array( 'type' => 'string' ),
-						'undo_of'     => array( 'type' => 'integer' ),
-						'item_ids'    => array(
+						'id'           => array( 'type' => 'integer' ),
+						'created_gmt'  => array( 'type' => 'string' ),
+						'user_id'      => array( 'type' => 'integer' ),
+						'via'          => array( 'type' => 'string' ),
+						'environment'  => array( 'type' => 'string' ),
+						'items_count'  => array( 'type' => 'integer' ),
+						'status'       => array( 'type' => 'string' ),
+						'undo_of'      => array( 'type' => 'integer' ),
+						'item_ids'     => array(
 							'type'  => 'array',
 							'items' => array( 'type' => 'string' ),
 						),
+						'hidden_items' => array( 'type' => 'integer' ),
 					),
 				),
 			),
@@ -292,23 +293,13 @@ final class Abilities implements Service {
 		$apply_input = array(
 			'type'                 => 'object',
 			'properties'           => array(
-				'items'           => $ids,
-				'all'             => array(
+				'items'          => $ids,
+				'all'            => array(
 					'type'        => 'boolean',
 					'default'     => false,
 					'description' => __( 'Every item that differs.', 'axle-config-sync' ),
 				),
-				'allow_dangerous' => array(
-					'type'        => 'boolean',
-					'default'     => false,
-					'description' => __( 'Apply dangerous changes, such as roles gaining manage_options or a new default role.', 'axle-config-sync' ),
-				),
-				'force'           => array(
-					'type'        => 'boolean',
-					'default'     => false,
-					'description' => __( 'Apply items that changed on both sides.', 'axle-config-sync' ),
-				),
-				'inactive_theme'  => array(
+				'inactive_theme' => array(
 					'type'    => 'boolean',
 					'default' => false,
 				),
@@ -517,7 +508,7 @@ final class Abilities implements Service {
 	public function list_changesets( $input = null ): array {
 		$limit = max( 1, min( 100, (int) ( ( (array) $input )['limit'] ?? 20 ) ) );
 
-		return $this->engine->changesets()->recent( $limit );
+		return array_map( array( $this->engine, 'limit_changeset' ), $this->engine->changesets()->recent( $limit ) );
 	}
 
 	/**
@@ -558,9 +549,7 @@ final class Abilities implements Service {
 	 */
 	private function args( array $input ): array {
 		return array(
-			'allow_dangerous' => ! empty( $input['allow_dangerous'] ),
-			'force'           => ! empty( $input['force'] ),
-			'inactive_theme'  => ! empty( $input['inactive_theme'] ),
+			'inactive_theme' => ! empty( $input['inactive_theme'] ),
 		);
 	}
 

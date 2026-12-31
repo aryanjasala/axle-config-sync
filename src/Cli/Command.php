@@ -522,7 +522,7 @@ final class Command {
 			return;
 		}
 
-		$result = $this->engine->export( $all ? null : array_map( 'strval', $args ), (string) \WP_CLI\Utils\get_flag_value( $assoc_args, 'dir', '' ) );
+		$result = $this->engine->export( $all ? null : array_map( 'strval', $args ), (string) \WP_CLI\Utils\get_flag_value( $assoc_args, 'dir', '' ), false );
 		if ( is_wp_error( $result ) ) {
 			\WP_CLI::error( $result->get_error_message() );
 			return;
@@ -793,6 +793,7 @@ final class Command {
 			'env_file'    => Environment::file(),
 			'directory'   => $dir->path(),
 			'writable'    => $dir->writable() ? 'yes' : 'no',
+			'ignored'     => $dir->ignored_folder(),
 		);
 
 		if ( 'json' === \WP_CLI\Utils\get_flag_value( $assoc_args, 'format', 'table' ) ) {
