@@ -89,6 +89,7 @@ final class LockAccessTest extends SyncTestCase {
 		Functions\when( 'wp_strip_all_tags' )->alias( 'strip_tags' );
 		Functions\when( 'esc_url_raw' )->returnArg();
 		Functions\when( 'wp_doing_cron' )->justReturn( false );
+		Functions\when( 'wp_add_inline_script' )->justReturn( true );
 		Functions\when( 'is_user_logged_in' )->justReturn( true );
 		Functions\when( 'get_userdata' )->justReturn( false );
 		Functions\when( 'wp_date' )->justReturn( '14:30' );
@@ -179,6 +180,37 @@ final class LockAccessTest extends SyncTestCase {
 		$this->assertNull( $wrong, 'The result is untouched, so core answers 403.' );
 		$this->assertNull( $right );
 		$this->assertArrayNotHasKey( 'axle_config_sync_lock_refused', $this->seen );
+	}
+
+	public function test_the_wall_script_loads_only_on_the_settings_screens_for_people_who_manage_options(): void {
+		$loaded = array();
+		Functions\when( 'plugins_url' )->returnArg();
+		Functions\when( 'wp_enqueue_style' )->justReturn( true );
+		Functions\when( 'wp_localize_script' )->justReturn( true );
+		Functions\when( 'admin_url' )->returnArg();
+		Functions\when( 'wp_create_nonce' )->justReturn( 'n' );
+		Functions\when( 'wp_enqueue_script' )->alias(
+			static function ( $handle ) use ( &$loaded ) {
+				if ( false !== strpos( $handle, '-wall' ) ) {
+					$loaded[] = $handle;
+				}
+			}
+		);
+		$lock = $this->lock();
+
+		$lock->enqueue_admin( 'index.php' );
+		$lock->enqueue_admin( 'profile.php' );
+		$lock->enqueue_admin( 'edit.php' );
+		$this->assertSame( array(), $loaded, 'Not on the dashboard, the profile or the post list.' );
+
+		$this->has = array();
+		$lock->enqueue_admin( 'options-general.php' );
+		$lock->enqueue_wall();
+		$this->assertSame( array(), $loaded, 'Not for a person who cannot change settings.' );
+
+		$this->has = array( 'manage_options' );
+		$lock->enqueue_admin( 'options-general.php' );
+		$this->assertNotEmpty( $loaded );
 	}
 
 	public function test_a_person_with_manage_options_still_gets_the_managed_answer(): void {

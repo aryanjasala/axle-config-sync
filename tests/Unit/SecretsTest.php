@@ -64,7 +64,7 @@ final class SecretsTest extends SyncTestCase {
 	}
 
 	public function test_a_long_key_with_no_digit_is_caught_when_clearly_random(): void {
-		$this->assertTrue( Secrets::looks_random( 'xGqLmPvRsTwKzNbYcHjDfQaEuIoWeRtYhBnMkLpO' ) );
+		$this->assertTrue( Secrets::looks_random( 'xGqLmPvRsTwKzNbYcHjDf' . 'QaEuIoWeRtYhBnMkLpO' ) );
 		$this->assertFalse( Secrets::looks_random( 'twentytwentyfivechildthemeforthesite' ) );
 	}
 
@@ -169,5 +169,14 @@ final class SecretsTest extends SyncTestCase {
 	public function test_entropy(): void {
 		$this->assertSame( 0.0, Secrets::entropy( 'aaaa' ) );
 		$this->assertGreaterThan( 3.5, Secrets::entropy( 'x7Gq9LmP2vR8sT4wK1zN6bY3cH5jD0fQ' ) );
+	}
+
+	public function test_a_value_with_a_credential_shape_is_a_secret_whatever_its_key(): void {
+		foreach ( array( 'mysql://root:dbpass@host/db', 'postgres://u:pw@db.internal:5432/x', 'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.abc.def', 'ghp' . '_abcdefghijklmnopqrstuvwxyz0123', 'AKIA' . 'ABCDEFGHIJKLMNOP' ) as $value ) {
+			$this->assertTrue( Secrets::detect( 'options/myplug_note', '', $value ), $value );
+		}
+		foreach ( array( 'https://example.com/path', 'Bearer', 'user@example.com', 'http://host:8080/x' ) as $value ) {
+			$this->assertFalse( Secrets::detect( 'options/myplug_note', '', $value ), $value );
+		}
 	}
 }

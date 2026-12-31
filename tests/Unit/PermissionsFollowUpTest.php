@@ -477,10 +477,30 @@ final class PermissionsFollowUpTest extends SyncTestCase {
 		$this->assertFalse( $this->engine->may_pattern( 'mem*' ) );
 		$this->assertFalse( $this->engine->may_pattern( '*' ) );
 		$this->assertFalse( $this->engine->may_pattern( 'memory/editor' ) );
+		$this->assertFalse( $this->engine->may_pattern( 'memory/ed*' ), 'Text before the star still names the provider.' );
+		$this->assertFalse( $this->engine->may_pattern( 'memory/*tor' ) );
+		$this->assertFalse( $this->engine->may_pattern( 'memory*r' ) );
+		$this->assertFalse( $this->engine->may_pattern( '*ditor' ) );
 		$this->assertTrue( $this->engine->may_pattern( 'other/*' ), 'No provider is named.' );
+		$this->assertTrue( $this->engine->may_pattern( 'oth*r' ) );
 
 		Functions\when( 'get_current_user_id' )->justReturn( 0 );
 		$this->assertTrue( $this->engine->may_pattern( 'memory/*' ) );
+	}
+
+	public function test_a_pattern_that_reaches_the_menu_locations_needs_the_menus_capability(): void {
+		$this->providers = array(
+			'memory' => $this->provider,
+			'menus'  => new Menus(),
+		);
+		$this->engine    = $this->build_engine();
+		$this->has       = array( 'manage_options', 'edit_theme_options' );
+
+		$this->assertTrue( $this->engine->may_pattern( 'menu-loc*' ) );
+
+		$this->has = array( 'manage_options' );
+		$this->assertFalse( $this->engine->may_pattern( 'menu-loc*' ) );
+		$this->assertFalse( $this->engine->may_pattern( 'menus/ma*' ) );
 	}
 
 	/**
@@ -544,6 +564,22 @@ final class PermissionsFollowUpTest extends SyncTestCase {
 		$_GET = array();
 	}
 
+	public function test_removing_from_the_expected_list_needs_the_same_capability(): void {
+		$page = $this->page();
+		( new Drift( $this->engine ) )->expect( array( 'memory/editor' ) );
+		$this->lose( 'promote_users' );
+
+		$_POST  = array(
+			'mode'  => 'remove',
+			'items' => array( 'memory/editor' ),
+		);
+		$notice = $this->run_handler( array( $page, 'handle_drift_expect' ) );
+		$_POST  = array();
+
+		$this->assertSame( 'error', $notice['type'] );
+		$this->assertSame( array( 'memory/editor' ), ( new Drift( $this->engine ) )->settings()['expected'] );
+	}
+
 	public function test_the_expect_handler_lets_a_person_with_the_capability_through(): void {
 		$page  = $this->page();
 		$_POST = array( 'items' => array( 'memory/editor' ) );
@@ -585,5 +621,50 @@ final class PermissionsFollowUpTest extends SyncTestCase {
 
 		$this->lose( 'promote_users' );
 		$this->assertSame( 404, $this->download_status( 'memory/editor' ) );
+	}
+
+	public function test_the_track_form_keeps_what_the_person_may_not_change(): void {
+		$page  = $this->page();
+		$rules = $this->engine->rules();
+		Functions\when( 'sanitize_textarea_field' )->returnArg();
+		Functions\when( 'sanitize_key' )->returnArg();
+		$rules->save(
+			array(
+				'providers'  => array( 'memory' => true ),
+				'options'    => array(),
+				'owners'     => array(),
+				'not_secret' => array( 'memory/editor#/key' ),
+			)
+		);
+		$this->lose( 'promote_users' );
+
+		$_POST  = array(
+			'options'    => '',
+			'not_secret' => "options/some_plugin_note\nmemory/editor#/other",
+		);
+		$notice = $this->run_handler( array( $page, 'handle_track' ) );
+		$_POST  = array();
+
+		$this->assertNotNull( $notice );
+		$this->assertTrue( $rules->provider_on( 'memory' ), 'The switch the person may not change stays on.' );
+		$this->assertEqualsCanonicalizing( array( 'options/some_plugin_note', 'memory/editor#/key' ), $rules->all()['not_secret'] );
+	}
+
+	public function test_drift_alert_destinations_need_every_kind_of_item(): void {
+		$page = $this->page();
+		$this->lose( 'promote_users' );
+
+		$_POST  = array(
+			'email'    => '1',
+			'email_to' => 'me@example.test',
+		);
+		$notice = $this->run_handler( array( $page, 'handle_drift_notify' ) );
+		$this->assertSame( 'error', $notice['type'] );
+		$this->assertSame( '', ( new Drift( $this->engine ) )->settings()['email_to'] );
+
+		$this->has = array( 'manage_options', 'promote_users' );
+		$notice    = $this->run_handler( array( $page, 'handle_drift_notify' ) );
+		$this->assertNotSame( 'error', $notice['type'] );
+		$_POST = array();
 	}
 }

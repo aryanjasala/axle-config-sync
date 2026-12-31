@@ -459,7 +459,8 @@ final class Engine {
 			'problems'   => array_values( array_unique( $problems ) ),
 			'warnings'   => array_values( array_unique( $warnings ) ),
 			'summary'    => $summary,
-			'file_value' => $file,
+			// The raw value stays in this method for hashing and apply. What leaves it is masked, as the site side is.
+			'file_value' => $has_file ? $this->secrets->mask( $id, $file ) : $file,
 			'site_value' => $site,
 			'live'       => $live,
 			'resolved'   => $resolved,
@@ -681,7 +682,12 @@ final class Engine {
 		}
 
 		if ( '' !== $dir ) {
+			// The files and environment overrides come from the real config directory: an export into another folder still keeps the shared value at the pointers this environment overrides.
 			$this->files = array();
+			foreach ( $ids as $id ) {
+				$this->read_file( $id );
+			}
+			$this->env->overrides();
 			$this->directory->use_path( $dir );
 		}
 
@@ -733,7 +739,7 @@ final class Engine {
 
 		$this->write_manifest( $owners );
 		if ( null === $this->directory->read( Rules::FILE ) ) {
-			$this->rules->write_file();
+			$this->rules->write_file( true );
 		}
 
 		return array(
@@ -1153,7 +1159,7 @@ final class Engine {
 	 * Secrets in plain text in the files, for `secrets check` and Site Health.
 	 *
 	 * @param string $dir Another folder, or empty for the config directory.
-	 * @return array<int, array{file: string, pointer: string}>
+	 * @return array<int, array{id: string, file: string, pointer: string}>
 	 */
 	public function scan_secrets( string $dir = '' ): array {
 		if ( '' !== $dir ) {
@@ -1172,6 +1178,7 @@ final class Engine {
 						foreach ( (array) $pointers as $pointer => $value ) {
 							foreach ( $this->secrets->find( (string) $id, Codec::decode( $value ) ) as $at ) {
 								$found[] = array(
+									'id'      => (string) $id,
 									'file'    => $relative,
 									'pointer' => (string) $id . ( '/' === $at ? '' : $at ) . ( '' !== (string) $pointer ? '#' . $pointer : '' ),
 								);
@@ -1186,6 +1193,7 @@ final class Engine {
 				}
 				foreach ( $this->secrets->find( $id, Codec::decode( $data['value'] ) ) as $pointer ) {
 					$found[] = array(
+						'id'      => $id,
 						'file'    => $relative,
 						'pointer' => $pointer,
 					);
@@ -1297,7 +1305,7 @@ final class Engine {
 
 		$this->write_manifest( $owners );
 		if ( null === $this->directory->read( Rules::FILE ) ) {
-			$this->rules->write_file();
+			$this->rules->write_file( true );
 		}
 
 		if ( $update_state && $written ) {
@@ -1647,12 +1655,22 @@ final class Engine {
 			return true;
 		}
 
+		// The fixed text before the first star decides which providers the pattern can reach: "roles/adm*" and "roles/*r" both name roles.
+		$prefix = substr( $pattern, 0, (int) strpos( $pattern, '*' ) );
+
 		foreach ( $this->registry->all() as $name => $provider ) {
-			if ( ! Rules::matches( $name . '/x', $pattern ) && ! Rules::matches( (string) $name, $pattern ) ) {
-				continue;
+			$roots = array( $name . '/' => $name . '/x' );
+			if ( $provider->owns( Providers\Menus::LOCATIONS ) ) {
+				$roots[ Providers\Menus::LOCATIONS ] = Providers\Menus::LOCATIONS;
 			}
-			if ( ! $this->person_has( $this->capabilities_for( $provider, $name . '/x' ) ) ) {
-				return false;
+
+			foreach ( $roots as $root => $probe ) {
+				if ( 0 !== strpos( $prefix, $root ) && '' !== $prefix && 0 !== strpos( $root, $prefix ) ) {
+					continue;
+				}
+				if ( ! $this->person_has( $this->capabilities_for( $provider, $probe ) ) ) {
+					return false;
+				}
 			}
 		}
 

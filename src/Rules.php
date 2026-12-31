@@ -34,6 +34,13 @@ final class Rules {
 	private ?array $rules = null;
 
 	/**
+	 * Whether the last write was held back because the folder may be public.
+	 *
+	 * @var bool
+	 */
+	private bool $withheld = false;
+
+	/**
 	 * Sets up the rules.
 	 *
 	 * @param Directory $directory The config directory.
@@ -154,13 +161,31 @@ final class Rules {
 	}
 
 	/**
-	 * Writes config-sync.json from the current rules.
+	 * Whether the last save kept the rules out of the file because the folder
+	 * may be public.
 	 *
 	 * @return bool
 	 */
-	public function write_file(): bool {
-		$rules = $this->all();
+	public function withheld(): bool {
+		return $this->withheld;
+	}
+
+	/**
+	 * Writes config-sync.json from the current rules.
+	 *
+	 * @param bool $checked Whether the caller already checked that the folder is not public (an export does).
+	 * @return bool
+	 */
+	public function write_file( bool $checked = false ): bool {
+		$rules          = $this->all();
+		$this->withheld = false;
 		if ( ! $this->directory->ensure() ) {
+			return false;
+		}
+
+		// The file names tracked options and plugins, so it waits while the folder may be public. The rules stay in the option.
+		if ( ! $checked && $this->directory->refuses_files() ) {
+			$this->withheld = true;
 			return false;
 		}
 

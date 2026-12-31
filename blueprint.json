@@ -28,7 +28,7 @@
 		},
 		{
 			"step": "runPHP",
-			"code": "<?php require_once '/wordpress/wp-load.php'; update_option( 'blogname', 'Bean There Coffee' ); $engine = AryanX\\Axle\\ConfigSync\\Plugin::instance()->engine(); $engine->export(); update_option( 'blogdescription', 'Coffee roasted in small batches' ); $file = WP_CONTENT_DIR . '/axle-config/options/posts_per_page.json'; $data = json_decode( file_get_contents( $file ), true ); $data['value'] = 12; file_put_contents( $file, json_encode( $data, JSON_PRETTY_PRINT ) );"
+			"code": "<?php require_once '/wordpress/wp-load.php'; update_option( 'blogname', 'Bean There Coffee' ); $engine = AryanX\\Axle\\ConfigSync\\Plugin::instance()->engine(); $engine->export(); update_option( 'blogdescription', 'Coffee roasted in small batches' ); $file = $engine->directory()->path() . '/options/posts_per_page.json'; $data = json_decode( file_get_contents( $file ), true ); $data['value'] = 12; file_put_contents( $file, json_encode( $data, JSON_PRETTY_PRINT ) );"
 		}
 	]
 }

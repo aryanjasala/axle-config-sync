@@ -34,7 +34,7 @@ Settings live in the database, not in files. Moving them from staging to product
 ## Features
 
 - **Six providers**: core settings screens and tracked plugin options, theme mods, widgets per sidebar, classic menus with locations, block navigation, and roles
-- **WooCommerce shipping**: zones, their locations and methods, and shipping classes, off until you turn them on on the Track tab. Methods are matched by type and position and updated in place, class costs travel by class slug, and every change needs the danger confirmation because it changes what customers pay
+- **WooCommerce shipping**: zones, their locations and methods, and shipping classes, off until you turn them on on the Track tab. Methods are matched by type and position and updated in place, class costs travel by class slug, and every change to a zone needs the danger confirmation because it changes what customers pay
 - **WooCommerce tax rates**: one file per tax class with every rate, postcodes and cities included, off until you turn them on on the Track tab. Missing classes are created, matching rates are updated in place, and every change needs the danger confirmation
 - **Three-way status**: in sync, changed in files, changed on site, conflict, only in files, only on site, or blocked, so you know which side moved
 - **Portable references**: pages, terms, media and menus travel as paths and slugs and resolve to the right IDs on the target. A missing page blocks the item with a plain message
@@ -44,7 +44,7 @@ Settings live in the database, not in files. Moving them from staging to product
 - **Preview and consent**: before and after for every item; dangerous changes (default role, roles gaining admin capabilities, admin email, permalinks) need an explicit confirmation or `--allow-dangerous`
 - **Drift watch**: a daily check tells you the same day when someone changes a tracked setting on the live site, with who and what (secrets masked), by admin notice, Site Health, and email or webhook when you turn them on. Keep the live value in the files, or put the files back with a preview and undo
 - **Change sets and undo**: every apply is stored, rolled back on failure, and undoable. Undo checks nothing changed since, and is undoable too
-- **Safe files**: nothing from a file is ever unserialized, and the screen and Site Health check the folder is not served over HTTP
+- **Safe files**: Config Sync's own files are never unserialized (WP-CFM values are decoded with no classes allowed), and the screen and Site Health check the folder is not served over HTTP
 - **WP-CLI** for deploys (`git pull && wp axle-config-sync apply --all --yes`), abilities for agents, REST routes, Site Health, privacy export and erase
 - **Import from WP-CFM**: bring your bundles over in one step, with a preview that maps each item and says why one cannot be mapped. Nothing is applied to the site and WP-CFM's files are left alone
 - **Managed in git, locked on production**: a setting that has a file says "Managed in git" on its own settings screen, in the Customizer and in the site title block, and a save is refused unless someone with the right capability chooses "Change it here anyway" (time-limited, logged, and kept out of drift until the next deploy). WP-CLI, deploys and Config Sync's own apply are never blocked
@@ -64,12 +64,12 @@ Needs WordPress 6.6+ and PHP 7.4+. To try it first, [try.axlewp.com/axle-config-
 
 ## Quick look
 
-Export on staging and commit:
+Export on staging and commit (here `AXLE_CONFIG_SYNC_DIR` points at a `config` folder of your repository):
 
 ```sh
 wp axle-config-sync track 'woocommerce_*' --owner=woocommerce
 wp axle-config-sync export --all
-git add wp-content/axle-config && git commit -m "Update site settings"
+git add config && git commit -m "Update site settings"
 ```
 
 On production, see what differs and apply:

@@ -77,6 +77,33 @@ final class SiteHealthTest extends SyncTestCase {
 		$this->assertSame( 'good', $this->health_with_lock()->test_lock()['status'] );
 	}
 
+	public function test_the_secrets_test_names_files_only_to_people_with_the_plugin_capability(): void {
+		$this->put(
+			'memory/x.json',
+			array(
+				'schema' => 1,
+				'id'     => 'memory/x',
+				'value'  => 'mysql://root:dbpass@host/db',
+			)
+		);
+		$can = true;
+		Functions\when( 'current_user_can' )->alias(
+			static function () use ( &$can ) {
+				return $can;
+			}
+		);
+
+		$result = $this->health()->test_secrets();
+		$this->assertSame( 'critical', $result['status'] );
+		$this->assertStringContainsString( 'memory/x.json', $result['description'] );
+
+		$can    = false;
+		$result = $this->health()->test_secrets();
+		$this->assertSame( 'critical', $result['status'] );
+		$this->assertStringNotContainsString( 'memory/x.json', $result['description'] );
+		$this->assertStringContainsString( '1 more value', $result['description'] );
+	}
+
 	public function test_the_drift_test_is_registered(): void {
 		$tests = $this->health()->add_tests( array() );
 

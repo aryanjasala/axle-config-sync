@@ -75,4 +75,31 @@ final class ZipExportTest extends SyncTestCase {
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertDirectoryDoesNotExist( $this->temp . '/axle-config-sync-abc123' );
 	}
+
+	public function test_the_zip_keeps_the_shared_value_where_this_environment_overrides_it(): void {
+		$this->put(
+			'memory/title.json',
+			array(
+				'schema' => 1,
+				'id'     => 'memory/title',
+				'value'  => 'Shared title',
+			)
+		);
+		$this->put(
+			'env/production.json',
+			array(
+				'schema' => 1,
+				'values' => array( 'memory/title' => array( '' => 'My site' ) ),
+			)
+		);
+
+		$result = $this->engine_with_item()->export_zip();
+
+		$this->assertIsString( $result );
+		$zip = new \ZipArchive();
+		$this->assertTrue( $zip->open( $result ) );
+		$data = json_decode( (string) $zip->getFromName( 'axle-config/memory/title.json' ), true );
+		$zip->close();
+		$this->assertSame( 'Shared title', $data['value'] );
+	}
 }

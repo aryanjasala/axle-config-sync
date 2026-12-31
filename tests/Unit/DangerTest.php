@@ -40,6 +40,16 @@ final class DangerTest extends SyncTestCase {
 		$this->assertSame( '', Danger::reason( $options, 'options/blogname', 'A', 'B' ) );
 	}
 
+	public function test_the_generic_reason_does_not_claim_a_change_to_who_can_sign_in(): void {
+		$options = $this->options();
+
+		foreach ( array( 'options/permalink_structure', 'options/admin_email' ) as $id ) {
+			$reason = Danger::reason( $options, $id, 'a', 'b' );
+			$this->assertNotSame( '', $reason );
+			$this->assertStringNotContainsString( 'sign', $reason );
+		}
+	}
+
 	public function test_hiding_production_from_search_engines_is_dangerous_only_on_production(): void {
 		$options = $this->options();
 

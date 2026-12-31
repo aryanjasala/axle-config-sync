@@ -169,4 +169,25 @@ final class ExportServedTest extends SyncTestCase {
 		$this->assertSame( 1, $asked );
 		$this->remove( $this->dir );
 	}
+
+	public function test_saving_the_tracking_rules_waits_while_the_directory_is_public(): void {
+		$engine = $this->engine_in_web_root( true );
+		$rules  = $engine->rules();
+
+		$this->assertFalse( $rules->save( array( 'options' => array( 'acme_*' ) ) ) );
+		$this->assertTrue( $rules->withheld() );
+		$this->assertFileDoesNotExist( $this->dir . '/config-sync.json' );
+		$this->assertSame( array( 'acme_*' ), $rules->all()['options'], 'The rules stay in the option.' );
+		$this->remove( $this->dir );
+	}
+
+	public function test_saving_the_tracking_rules_writes_the_file_when_the_directory_is_protected(): void {
+		$engine = $this->engine_in_web_root( false );
+		$rules  = $engine->rules();
+
+		$this->assertTrue( $rules->save( array( 'options' => array( 'acme_*' ) ) ) );
+		$this->assertFalse( $rules->withheld() );
+		$this->assertFileExists( $this->dir . '/config-sync.json' );
+		$this->remove( $this->dir );
+	}
 }

@@ -43,13 +43,16 @@ final class Settings {
 
 	/**
 	 * Whether a person is acting and the per-item capability checks apply.
-	 * WP-CLI has nobody signed in. Cron can run inside a visitor's own request
+	 * WP-CLI is never held to them, with or without --user: whoever runs it
+	 * already has the whole server. Cron can run inside a visitor's own request
 	 * (ALTERNATE_WP_CRON), so a signed-in user there is not the one acting.
-	 * Both already have the whole server.
 	 *
 	 * @return bool
 	 */
 	public static function acting_person(): bool {
+		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+			return false;
+		}
 		if ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() ) {
 			return false;
 		}

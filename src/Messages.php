@@ -146,7 +146,7 @@ final class Messages {
 			'lock_released'      => __( 'You can change %1$s here until %2$s. The change is logged, and the setting is left out of drift reports until the next deploy puts the file value back.', 'axle-config-sync' ),
 			/* translators: %s: capabilities. */
 			'dangerous_role'     => __( 'Role gains %s.', 'axle-config-sync' ),
-			'dangerous_change'   => __( 'Changes who can sign up, sign in or manage the site.', 'axle-config-sync' ),
+			'dangerous_change'   => __( 'This setting is on the dangerous list. A wrong value can lock people out or break the site.', 'axle-config-sync' ),
 			'dangerous_public'   => __( 'Hides the production site from search engines.', 'axle-config-sync' ),
 			'dangerous_remove'   => __( 'Removes it from this site.', 'axle-config-sync' ),
 		);

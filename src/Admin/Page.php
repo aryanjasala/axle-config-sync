@@ -401,14 +401,14 @@ final class Page implements Service {
 	 */
 	private function write_files( bool $all, array $ids, bool $zip ): void {
 		if ( ! $all && ! $ids ) {
-			$this->done( 'error', __( 'Pick the items to export, or export all tracked items.', 'axle-config-sync' ), 'export' );
+			$this->done( 'error', __( 'Pick the items to export, or export all tracked items.', 'axle-config-sync' ), 'status' );
 			return;
 		}
 
 		if ( $zip ) {
 			$file = $this->engine->export_zip( $all ? null : $ids );
 			if ( is_wp_error( $file ) ) {
-				$this->done( 'error', $file->get_error_message(), 'export' );
+				$this->done( 'error', $file->get_error_message(), 'status' );
 				return;
 			}
 			Download::send_file( $file, 'application/zip', 'axle-config-' . gmdate( 'Y-m-d' ) . '.zip' );
@@ -416,7 +416,7 @@ final class Page implements Service {
 
 		$result = $this->engine->export( $all ? null : $ids );
 		if ( is_wp_error( $result ) ) {
-			$this->done( 'error', $result->get_error_message(), 'export' );
+			$this->done( 'error', $result->get_error_message(), 'status' );
 			return;
 		}
 
@@ -431,7 +431,7 @@ final class Page implements Service {
 		$this->done(
 			$type,
 			$message . ' ' . __( 'Git shows what changed in them, and can put the old contents back.', 'axle-config-sync' ),
-			'export',
+			'status',
 			array(),
 			array(
 				'files'   => array_values( $result['written'] ),
@@ -452,9 +452,12 @@ final class Page implements Service {
 		$not_secret = isset( $_POST['not_secret'] ) ? sanitize_textarea_field( wp_unslash( $_POST['not_secret'] ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 
+		// A kind of item the person may not use keeps its saved switch, whatever the form says.
 		$providers = array();
 		foreach ( array_keys( $this->engine->registry()->all() ) as $name ) {
-			$providers[ $name ] = in_array( $name, $on, true );
+			$providers[ $name ] = $this->engine->may_pattern( $name . '/*' )
+				? in_array( $name, $on, true )
+				: $this->engine->rules()->provider_on( $name );
 		}
 
 		$options = array();
@@ -471,12 +474,25 @@ final class Page implements Service {
 			}
 		}
 
+		// Marks for items the person may not use stay as saved: theirs are ignored and the saved ones are kept.
+		$marks = array();
+		foreach ( array_filter( array_map( 'trim', (array) preg_split( '/\R/', $not_secret ) ) ) as $mark ) {
+			if ( $this->engine->may_pattern( (string) explode( '#', $mark, 2 )[0] ) ) {
+				$marks[] = $mark;
+			}
+		}
+		foreach ( $this->engine->rules()->all()['not_secret'] as $mark ) {
+			if ( ! $this->engine->may_pattern( (string) explode( '#', (string) $mark, 2 )[0] ) ) {
+				$marks[] = (string) $mark;
+			}
+		}
+
 		$written = $this->engine->rules()->save(
 			array(
 				'providers'  => $providers,
 				'options'    => $options,
 				'owners'     => $owners,
-				'not_secret' => array_filter( array_map( 'trim', (array) preg_split( '/\R/', $not_secret ) ) ),
+				'not_secret' => array_values( array_unique( $marks ) ),
 			)
 		);
 
@@ -485,7 +501,9 @@ final class Page implements Service {
 			$written
 				/* translators: %s: file name. */
 				? sprintf( __( 'Tracking rules saved to %s.', 'axle-config-sync' ), Rules::FILE )
-				: __( 'Tracking rules saved on this site only: the config directory cannot be written.', 'axle-config-sync' ),
+				: ( $this->engine->rules()->withheld()
+					? __( 'Tracking rules saved on this site only: the config directory may be public, so the file was not written. See the Status tab.', 'axle-config-sync' )
+					: __( 'Tracking rules saved on this site only: the config directory cannot be written.', 'axle-config-sync' ) ),
 			'track'
 		);
 	}
@@ -786,13 +804,13 @@ final class Page implements Service {
 			return;
 		}
 
-		if ( $remove ) {
-			$this->drift->unexpect( $ids );
-			$this->done( 'success', __( 'Taken off the expected list. Changes to these items are reported again.', 'axle-config-sync' ), 'drift' );
+		if ( ! $this->may_expect( $ids ) ) {
 			return;
 		}
 
-		if ( ! $this->may_expect( $ids ) ) {
+		if ( $remove ) {
+			$this->drift->unexpect( $ids );
+			$this->done( 'success', __( 'Taken off the expected list. Changes to these items are reported again.', 'axle-config-sync' ), 'drift' );
 			return;
 		}
 
@@ -850,6 +868,11 @@ final class Page implements Service {
 	 */
 	public function handle_drift_notify(): void {
 		$this->guard( 'axle_config_sync_drift_notify' );
+
+		if ( ! $this->engine->may_pattern( '*' ) ) {
+			$this->done( 'error', __( 'Only a person who may see every kind of setting can change where drift alerts go.', 'axle-config-sync' ), 'track' );
+			return;
+		}
 
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Checked in guard().
 		$email    = ! empty( $_POST['email'] );

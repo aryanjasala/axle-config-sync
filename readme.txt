@@ -35,7 +35,7 @@ Templates, template parts and global styles belong in the theme; Block Theme Ops
 
 = WooCommerce shipping =
 
-Set shipping up on staging, commit the files, apply them on the live shop. No ID goes into a file: zones are matched by name, methods by type and position, class costs by class slug. Methods that match are updated in place, so open carts and other plugins still find them. The preview shows each change, such as "Europe: flat rate 5.00 to 6.00, free shipping added", every change needs the danger confirmation, and Undo puts the old zones back.
+Set shipping up on staging, commit the files, apply them on the live shop. No ID goes into a file: zones are matched by name, methods by type and position, class costs by class slug. Methods that match are updated in place, so open carts and other plugins still find them. The preview shows each change, such as "Europe: flat rate 5.00 to 6.00, free shipping added", every change to a zone needs the danger confirmation, and Undo puts the old zones back.
 
 = WooCommerce tax rates =
 
@@ -83,7 +83,7 @@ Someone changed a setting on production and your files live in git. Instead of w
 
 `wp axle-config-sync lint` checks the config folder for a value that looks like a secret, a hard-coded home or machine address, and a role other than an administrator that can manage options, install plugins or promote users. It exits 1 when it finds one.
 
-* `wp axle-config-sync lint --hook` prints a git pre-commit hook. `php bin/lint.php <folder>` does the same in CI without WordPress.
+* `wp axle-config-sync lint --hook` prints a git pre-commit hook. The GitHub repository has a standalone `bin/lint.php` (https://github.com/aryanjasala/axle-config-sync/blob/main/bin/lint.php) that does the same in CI without WordPress. It is not part of the plugin you install from WordPress.org.
 
 = Record what a settings screen changed =
 
@@ -98,7 +98,7 @@ You changed the settings of a plugin on staging and cannot say which options tha
 A deploy applies settings and the checkout page is a white screen for ten minutes. On the Track tab, name the pages that must keep working. Config Sync loads them before and after every apply.
 
 * A page that worked and is broken now (a server error, a critical error screen, a missing page) undoes the change set by itself, and History says which page broke.
-* A page that was already broken is left out, and a slow page is only reported. The requests go to this site only.
+* A page that was already broken is left out, and a slow page is only reported. The requests go to the pages you name on this site and follow up to 3 redirects.
 * It is off until you name pages, and "Undo the change set when a page breaks" can be switched off to only report. `wp axle-config-sync apply` and the REST route report the same result.
 
 = Moving from WP-CFM =
@@ -112,7 +112,7 @@ WP-CFM was closed on WordPress.org in January 2026, and your deploy script may s
 * Values are written through the core API, so sanitize callbacks and plugin hooks run. If a callback changes a value, the item shows "applied with changes".
 * If something fails halfway, the items already written are rolled back.
 * **Undo** any apply from History. Undo refuses items that changed since, unless you choose "Undo anyway". Undo is a change set too, so you can redo.
-* Files are never unserialized, so a tampered file cannot inject PHP objects.
+* Config Sync's own files are never unserialized, so a tampered file cannot inject PHP objects. Values in a WP-CFM bundle are decoded with no classes allowed, and a value that holds an object is refused.
 * With Axle Read-Only Mode freezing the site, apply and undo are refused.
 
 = WP-CLI =
@@ -132,17 +132,17 @@ The deploy one-liner:
 
 = For developers =
 
-Every default, list, limit and message has a filter, and every step of an apply fires an action, so an activity log can group one apply into one change set. Third-party providers (for settings in a plugin's own tables) plug in through `axle_config_sync_providers`. Abilities for AI agents on WordPress 6.9 and later, including a read-only one for drift. The full list is in [the reference](https://github.com/aryanjasala/axle-config-sync/blob/main/docs/REFERENCE.md).
+Every default, list, limit and message has a filter, and every step of an apply fires an action, so an activity log can group one apply into one change set. Third-party providers (for settings in a plugin's own tables) plug in through `axle_config_sync_providers`. Read-only abilities for AI agents on WordPress 6.9 and later; none of them can apply, undo or export. The full list is in [the reference](https://github.com/aryanjasala/axle-config-sync/blob/main/docs/REFERENCE.md).
 
 = Privacy =
 
-Change sets record the user who applied or exported, and when, and keep each setting's value before and after so an apply can be undone. That includes a secret that was filled in from a constant or an environment variable, once it has been written to the site. The drift watch also keeps the user ID and the time of the last change to each tracked setting, so it can say who changed it. Those records go away after the retention period once the setting no longer drifts. The plugin adds suggested text to Settings > Privacy and takes part in Tools > Export Personal Data and Erase Personal Data (erasing keeps the history without the user, and clears the user from drift records). Change sets are deleted after 30 days, or beyond 50. Settings files can hold the admin email address; the preview flags email addresses and suggests an environment file for them.
+Change sets record the user who applied or exported, and when, and keep each setting's value before and after so an apply can be undone. That includes a secret that was filled in from a constant or an environment variable, once it has been written to the site. The drift watch also keeps the user ID and the time of the last change to each tracked setting, so it can say who changed it. Those records go away after the retention period once the setting no longer drifts. The plugin adds suggested text to Settings > Privacy and takes part in Tools > Export Personal Data and Erase Personal Data (erasing keeps the history without the user, and clears the user from drift records). Change sets are deleted after 30 days, or beyond 50. When someone chooses "Change it here anyway", the plugin stores their user ID and the time. Settings files can hold the admin email address; the preview flags email addresses and suggests an environment file for them.
 
 == Frequently Asked Questions ==
 
 = Where are the files? =
 
-In `wp-content/axle-config/` by default, with an `.htaccess` deny and an empty `index.php`. nginx ignores `.htaccess`, so the screen and Site Health request a test file over HTTP. When the folder is served, or when nginx is the server and the check could not get through, they show the rule to add to the server block. On multisite the rule covers every site's folder. Better: move the folder outside the web root with `define( 'AXLE_CONFIG_SYNC_DIR', '/path/to/repo/config' );` in wp-config.php. On multisite each site gets its own `sites/<id>/` folder.
+In `wp-content/uploads/axle-config-sync/` by default, with an `.htaccess` deny and an empty `index.php`. Installs that already use `wp-content/axle-config` keep that folder, so an update never loses your files. If both folders exist, only the one in uploads is read, and the Status tab says the older one is ignored. To go on with the older one, set `AXLE_CONFIG_SYNC_DIR` to its path. nginx ignores `.htaccess`, so the screen and Site Health request a test file over HTTP, or HTTPS when your site uses it, and remember the answer for an hour per folder. When the folder is served, or when nginx is the server and the check could not get through, they show the rule to add to the server block, and an export is refused until the folder is confirmed to be blocked. On multisite the rule covers every site's folder. Uploads is often left out of git. To keep the files in a repository, move the folder with `define( 'AXLE_CONFIG_SYNC_DIR', '/path/to/repo/config' );` in wp-config.php, ideally outside the web root. Use a full path that starts with a slash or a drive letter: a relative path is ignored, the default folder is used and the Status tab names the value. On multisite each site has its own uploads folder; with the constant, and with the old folder, each site gets its own `sites/<id>/` subfolder.
 
 = Does it change content? =
 
@@ -176,9 +176,17 @@ Yes. Choose "Change it here anyway" on the settings screen (or in the notice aft
 
 No. WP-CLI, cron, installs, Config Sync's own apply and undo, and a deploy that defines `AXLE_CONFIG_SYNC_DEPLOYING` are never blocked. The lock only looks at signed-in people using a settings screen, the Customizer or the settings REST route on production.
 
+= Who can use it? =
+
+People with the `manage_options` capability (network admins on multisite). On top of that, each kind of item needs its own capability to be listed, applied or undone: `manage_options` for options, `edit_theme_options` for theme mods, widgets, menus and navigation, `promote_users` and `edit_users` for roles, `manage_woocommerce` for WooCommerce. Items a person may not change are left out of their lists. History then says "and N items you cannot see" and offers no Undo for that change set, and an undo through REST or an ability-free client is refused with 403. The `axle_config_sync_item_capabilities` filter changes what an item needs. WP-CLI is not limited, with or without `--user`. If an undo includes a kind of setting that is switched off on the Track tab, it stops with a message instead of skipping it.
+
 = Does it work on multisite? =
 
-Yes, per site. Network options are not synced in this version.
+Yes, per site. Network options are not synced in this version. By default only network admins can use Config Sync. The `axle_config_sync_capability` filter gives it to site admins. Roles stay with network admins, because WordPress lets only them edit users on a network.
+
+= What happens when I delete the plugin? =
+
+Its options, the change set table, scheduled tasks, transients and per-user dismissals are removed on every site. The folder with the settings files stays, because it holds your settings and may be a git checkout. Delete `wp-content/uploads/axle-config-sync/` (or your own folder) by hand if you do not need it.
 
 = Why is the plugin activation list not synced? =
 
@@ -197,11 +205,13 @@ Activating plugins from a file would let anyone who can push to the repository s
 
 == External services ==
 
-This plugin makes no external calls unless you ask for one. It sends one request to its own site, to check whether the config directory is served over HTTP.
+The plugin contacts another server only if you turn on one of the two features below. Both are off until you set them up.
 
-The drift webhook is the only call to another server. It is off until you enter an address under Settings > Config Sync > Track > Alerts. When you do, the plugin sends a JSON POST to that address for each new drift. The body holds the site URL, the environment name, and for each drifted setting its ID, label, the value in the files and on the site (secrets masked, long values cut), who changed it and when. The service you point it at has its own terms and privacy policy. The drift email goes through your site's normal mail setup.
+It also makes requests to your own site. One checks whether the config folder is served over HTTP, or HTTPS when your site uses it: on the screen, in Site Health and before an export. The other loads the pages you name on the Track tab, up to 20, before and after every apply, and follows up to 3 redirects.
 
-The pull request feature is the second call to another server, and it is off until you define a GitHub token in wp-config.php. When you use it, the plugin sends the changed config files (secrets masked), a branch name and a pull request title and description to the GitHub API at api.github.com, using your token. It talks to the one repository you name. GitHub's terms (https://docs.github.com/en/site-policy/github-terms/github-terms-of-service) and privacy statement (https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) apply.
+Drift webhook (optional): it is off until you enter an address under Settings > Config Sync > Track > Alerts. When you do, the plugin sends a JSON POST to that address for each new drift. The body holds the site URL, the environment name, and for each drifted setting its ID, label, the value in the files and on the site (secrets masked, long values cut), who changed it and when. The service you point it at has its own terms and privacy policy. The drift email goes through your site's normal mail setup.
+
+GitHub pull requests (optional): it is off until you define a GitHub token in wp-config.php. When you use it, the plugin first reads the base branch and the existing files of the one repository you name, then sends the changed config files (secrets masked), a branch name and a pull request title and description to the GitHub API at api.github.com, using your token. The title holds the site's host name. The description lists the item IDs, their file paths and the display name of whoever changed each one. GitHub's terms (https://docs.github.com/en/site-policy/github-terms/github-terms-of-service) and privacy statement (https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) apply.
 
 == Changelog ==
 
@@ -239,3 +249,8 @@ The pull request feature is the second call to another server, and it is off unt
 
 = 1.0.0 =
 * First release.
+
+== Upgrade Notice ==
+
+= 1.3.1 =
+The default folder for the settings files moves to wp-content/uploads/axle-config-sync/. A site that already uses wp-content/axle-config keeps it. Network admins only by default on multisite.

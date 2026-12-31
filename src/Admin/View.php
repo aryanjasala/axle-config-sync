@@ -225,6 +225,7 @@ final class View {
 
 		$this->web_root_notice();
 		$this->ignored_folder_notice();
+		$this->rejected_folder_notice();
 
 		if ( $this->engine->frozen() ) {
 			echo '<div class="notice notice-warning inline"><p>' . esc_html( \AryanX\Axle\ConfigSync\Messages::get( 'frozen' ) ) . '</p></div>';
@@ -305,6 +306,30 @@ final class View {
 					__( 'Config Sync reads %1$s. The older folder %2$s also exists and is ignored. To use the older one, set AXLE_CONFIG_SYNC_DIR in wp-config.php to its path.', 'axle-config-sync' ),
 					$directory->path(),
 					$ignored
+				)
+			)
+		);
+	}
+
+	/**
+	 * Says so when the folder set in wp-config.php or by a filter is not an
+	 * absolute path and the default folder is used instead.
+	 */
+	private function rejected_folder_notice(): void {
+		$directory = $this->engine->directory();
+		$rejected  = $directory->rejected_value();
+		if ( '' === $rejected ) {
+			return;
+		}
+
+		printf(
+			'<div class="notice notice-error inline acs-rejected-folder"><p>%s</p></div>',
+			esc_html(
+				sprintf(
+					/* translators: 1: the folder value that was set, 2: folder in use. */
+					__( 'The config folder %1$s is not an absolute path, so Config Sync ignores it and uses %2$s. Set AXLE_CONFIG_SYNC_DIR or the axle_config_sync_directory filter to a full path that starts with a slash or a drive letter.', 'axle-config-sync' ),
+					$rejected,
+					$directory->path()
 				)
 			)
 		);
@@ -650,10 +675,11 @@ final class View {
 		echo '<tr><th scope="row">' . esc_html__( 'Providers', 'axle-config-sync' ) . '</th><td><fieldset class="acs-providers"><legend class="screen-reader-text">' . esc_html__( 'Providers', 'axle-config-sync' ) . '</legend>';
 		foreach ( $this->engine->registry()->all() as $name => $provider ) {
 			printf(
-				'<label><input type="checkbox" name="providers[]" value="%1$s"%2$s> %3$s</label><br>',
+				'<label><input type="checkbox" name="providers[]" value="%1$s"%2$s%4$s> %3$s</label><br>',
 				esc_attr( $name ),
 				checked( $this->engine->rules()->provider_on( $name ), true, false ),
-				esc_html( $provider->title() )
+				esc_html( $provider->title() ),
+				$this->engine->may_pattern( $name . '/*' ) ? '' : ' disabled'
 			);
 		}
 		echo '</fieldset></td></tr>';
@@ -668,7 +694,17 @@ final class View {
 		echo '<p class="description" id="acs-options-help">' . esc_html__( 'One per line: an option name or a prefix_* pattern, optionally =plugin-folder for the version check. The core settings screens are always tracked.', 'axle-config-sync' ) . '</p></td></tr>';
 
 		echo '<tr><th scope="row"><label for="acs-not-secret">' . esc_html__( 'Not secrets', 'axle-config-sync' ) . '</label></th><td>';
-		echo '<textarea id="acs-not-secret" name="not_secret" rows="3" class="large-text code" aria-describedby="acs-not-secret-help">' . esc_textarea( implode( "\n", $rules['not_secret'] ) ) . '</textarea>';
+		echo '<textarea id="acs-not-secret" name="not_secret" rows="3" class="large-text code" aria-describedby="acs-not-secret-help">' . esc_textarea(
+			implode(
+				"\n",
+				array_filter(
+					$rules['not_secret'],
+					function ( $mark ): bool {
+						return $this->engine->may_pattern( (string) explode( '#', (string) $mark, 2 )[0] );
+					}
+				)
+			)
+		) . '</textarea>';
 		echo '<p class="description" id="acs-not-secret-help">' . esc_html__( 'One per line: an item ID, or item#/pointer, that looks like a secret but is not, so it is written to files as is.', 'axle-config-sync' ) . '</p></td></tr>';
 		echo '</tbody></table>';
 
@@ -918,7 +954,7 @@ final class View {
 		$enabled  = is_array( $saved ) && ! empty( $saved['enabled'] );
 
 		echo '<section class="axle-card acs-check-settings" aria-labelledby="acs-check-settings-title"><h2 class="axle-card__title" id="acs-check-settings-title">' . esc_html__( 'Check pages after an apply', 'axle-config-sync' ) . '</h2>';
-		echo '<p>' . esc_html__( 'Name the pages that must keep working, such as the home page and the checkout. Before an apply writes anything they are loaded once; afterwards they are loaded again. A page that worked and is broken now (a server error, a critical error screen, a missing page) undoes the change set. A page that was already broken is left out, and a slow page is only reported. The requests go to this site itself.', 'axle-config-sync' ) . '</p>';
+		echo '<p>' . esc_html__( 'Name the pages that must keep working, such as the home page and the checkout. Before an apply writes anything they are loaded once; afterwards they are loaded again. A page that worked and is broken now (a server error, a critical error screen, a missing page) undoes the change set. A page that was already broken is left out, and a slow page is only reported. The requests go to the pages you name on this site and follow up to 3 redirects.', 'axle-config-sync' ) . '</p>';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="axle_config_sync_check_settings">';
 		wp_nonce_field( 'axle_config_sync_check_settings' );
 		echo '<table class="form-table" role="presentation"><tbody>';
@@ -1320,10 +1356,16 @@ final class View {
 		$saved    = $this->drift->settings()['expected'];
 		$filtered = array_diff( $this->drift->expected(), $saved );
 
+		// Entries for kinds of item the person may not see are counted, not listed.
+		$all      = count( $saved ) + count( $filtered );
+		$saved    = array_values( array_filter( $saved, array( $this->engine, 'may_pattern' ) ) );
+		$filtered = array_values( array_filter( $filtered, array( $this->engine, 'may_pattern' ) ) );
+		$hidden   = $all - count( $saved ) - count( $filtered );
+
 		echo '<section class="axle-card acs-expected" aria-labelledby="acs-expected-title"><h2 class="axle-card__title" id="acs-expected-title">' . esc_html__( 'Expected changes', 'axle-config-sync' ) . '</h2>';
 		echo '<p>' . esc_html__( 'Items a site changes on purpose, such as a counter or a notice on production. They are never reported as drift. An item ID or a pattern like options/woocommerce_* works.', 'axle-config-sync' ) . '</p>';
 
-		if ( ! $saved && ! $filtered ) {
+		if ( ! $saved && ! $filtered && 0 === $hidden ) {
 			echo '<div class="axle-empty acs-empty"><p>' . esc_html__( 'Nothing is expected to change. Add an item below, or use "Expect this change" on a drifted item.', 'axle-config-sync' ) . '</p></div>';
 		} else {
 			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="axle_config_sync_drift_expect"><input type="hidden" name="mode" value="remove">';
@@ -1336,6 +1378,15 @@ final class View {
 				echo '<li><code>' . esc_html( $pattern ) . '</code> <span class="axle-badge axle-badge--neutral">' . esc_html__( 'Set in code', 'axle-config-sync' ) . '</span></li>';
 			}
 			echo '</ul></form>';
+		}
+		if ( $hidden > 0 ) {
+			echo '<p class="description">' . esc_html(
+				sprintf(
+					/* translators: %d: number of entries. */
+					_n( '%d more entry is for settings you may not see.', '%d more entries are for settings you may not see.', $hidden, 'axle-config-sync' ),
+					$hidden
+				)
+			) . '</p>';
 		}
 
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="axle-toolbar"><input type="hidden" name="action" value="axle_config_sync_drift_expect"><input type="hidden" name="mode" value="add">';
@@ -1367,12 +1418,18 @@ final class View {
 			) . '</p></div>';
 		}
 
+		// An alert carries the values of every drifted item, so only a person who may see every kind of item picks where it goes.
+		if ( ! $this->engine->may_pattern( '*' ) ) {
+			echo '<p>' . esc_html__( 'Email and webhook alerts can only be changed by a person who may see every kind of setting.', 'axle-config-sync' ) . '</p></section>';
+			return;
+		}
+
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="axle_config_sync_drift_notify">';
 		wp_nonce_field( 'axle_config_sync_drift_notify' );
 		echo '<table class="form-table" role="presentation"><tbody>';
 		echo '<tr><th scope="row">' . esc_html__( 'Email', 'axle-config-sync' ) . '</th><td><label><input type="checkbox" name="email" value="1"' . checked( $settings['email'], true, false ) . '> ' . esc_html__( 'Email me when new drift is found', 'axle-config-sync' ) . '</label></td></tr>';
 		echo '<tr><th scope="row"><label for="acs-email-to">' . esc_html__( 'Send to', 'axle-config-sync' ) . '</label></th><td><input type="email" id="acs-email-to" name="email_to" class="regular-text" value="' . esc_attr( $settings['email_to'] ) . '" aria-describedby="acs-email-to-help"><p class="description" id="acs-email-to-help">' . esc_html__( 'Leave empty to use the site admin email.', 'axle-config-sync' ) . '</p></td></tr>';
-		echo '<tr><th scope="row"><label for="acs-webhook">' . esc_html__( 'Webhook', 'axle-config-sync' ) . '</label></th><td><input type="url" id="acs-webhook" name="webhook" class="regular-text code" value="' . esc_attr( $settings['webhook'] ) . '" aria-describedby="acs-webhook-help"><p class="description" id="acs-webhook-help">' . esc_html__( 'A public http or https address. It gets a JSON POST for each new drift. This is the only time the plugin calls another server.', 'axle-config-sync' ) . '</p></td></tr>';
+		echo '<tr><th scope="row"><label for="acs-webhook">' . esc_html__( 'Webhook', 'axle-config-sync' ) . '</label></th><td><input type="url" id="acs-webhook" name="webhook" class="regular-text code" value="' . esc_attr( $settings['webhook'] ) . '" aria-describedby="acs-webhook-help"><p class="description" id="acs-webhook-help">' . esc_html__( 'A public http or https address. It gets a JSON POST for each new drift.', 'axle-config-sync' ) . '</p></td></tr>';
 		echo '</tbody></table>';
 		submit_button( __( 'Save alerts', 'axle-config-sync' ), 'secondary' );
 		echo '</form></section>';
@@ -1400,7 +1457,7 @@ final class View {
 					__( 'No WP-CFM bundles found in %s, and none in its settings in the database. If your bundle files are somewhere else, point Config Sync at that folder with the axle_config_sync_wpcfm_directory filter.', 'axle-config-sync' ),
 					$this->wpcfm->directory()
 				)
-			) . '</p><a class="button" href="' . esc_url( Page::url( 'status' ) ) . '">' . esc_html__( 'Open Export', 'axle-config-sync' ) . '</a></div>';
+			) . '</p><a class="button" href="' . esc_url( Page::url( 'status' ) ) . '">' . esc_html__( 'Open Status', 'axle-config-sync' ) . '</a></div>';
 			$this->wpcfm_commands();
 			return;
 		}
@@ -1564,13 +1621,17 @@ final class View {
 	 */
 	private function block_theme_ops_line(): void {
 		$active = class_exists( '\AryanX\Axle\BlockThemeOps\Plugin' ) || in_array( 'block-theme-ops/block-theme-ops.php', (array) get_option( 'active_plugins', array() ), true );
-		$url    = $active ? admin_url( 'themes.php?page=block-theme-ops' ) : 'https://wordpress.org/plugins/block-theme-ops/';
+
+		if ( ! $active ) {
+			echo '<p class="acs-bto">' . esc_html__( 'Templates, template parts and global styles are not synced here: they belong in the theme.', 'axle-config-sync' ) . '</p>';
+			return;
+		}
 
 		printf(
 			'<p class="acs-bto">%1$s <a href="%2$s">%3$s</a></p>',
 			esc_html__( 'Templates, template parts and global styles are not synced here: they belong in the theme.', 'axle-config-sync' ),
-			esc_url( $url ),
-			$active ? esc_html__( 'Export them with Block Theme Ops.', 'axle-config-sync' ) : esc_html__( 'Block Theme Ops exports them to your theme repository.', 'axle-config-sync' )
+			esc_url( admin_url( 'themes.php?page=block-theme-ops' ) ),
+			esc_html__( 'Export them with Block Theme Ops.', 'axle-config-sync' )
 		);
 	}
 
