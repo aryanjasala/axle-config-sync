@@ -275,11 +275,18 @@ final class Drift implements Service {
 			);
 		}
 
+		// Items this person may not see are not in $items. Their stored entries stay, so a limited person's check does not make the next cron run report them as new.
+		foreach ( $state['items'] as $id => $stored ) {
+			if ( ! isset( $next[ $id ] ) && ! $this->engine->may( (string) $id ) ) {
+				$next[ $id ] = $stored;
+			}
+		}
+
 		$state['items']      = $next;
 		$state['checked_at'] = $now;
 		$state['via']        = sanitize_key( $via );
 		update_option( self::OPTION, $state, true );
-		$this->prune_actors( array_keys( $items ) );
+		$this->prune_actors( array_keys( $next ) );
 
 		/**
 		 * Fires after a drift check, with every drifted item and the new ones.
@@ -341,7 +348,24 @@ final class Drift implements Service {
 	 * @return int
 	 */
 	public function count(): int {
-		return count( $this->state()['items'] );
+		return count( $this->visible() );
+	}
+
+	/**
+	 * The stored items this person may see. Reads from the last check, so it is
+	 * cheap. state() keeps every entry, because a limited person's check must not
+	 * make the next run report what they cannot see as new.
+	 *
+	 * @return array<string, array{hash: string, first: int}> Item ID => entry.
+	 */
+	public function visible(): array {
+		return array_filter(
+			$this->state()['items'],
+			function ( string $id ): bool {
+				return $this->engine->may( $id );
+			},
+			ARRAY_FILTER_USE_KEY
+		);
 	}
 
 	/**
@@ -351,7 +375,7 @@ final class Drift implements Service {
 	 * @return string Empty when there is no drift.
 	 */
 	public function fingerprint(): string {
-		$items = $this->state()['items'];
+		$items = $this->visible();
 		if ( ! $items ) {
 			return '';
 		}

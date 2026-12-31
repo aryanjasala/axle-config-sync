@@ -659,6 +659,9 @@ final class Page implements Service {
 		}
 
 		if ( 'expect' === $do ) {
+			if ( ! $this->may_expect( $ids ) ) {
+				return;
+			}
 			$this->drift->expect( $ids );
 			$this->drift->check( 'admin', false );
 			$this->done( 'success', __( 'Added to the expected list. Changes to these items are no longer reported. Take them off the list below to report them again.', 'axle-config-sync' ), 'drift' );
@@ -789,9 +792,32 @@ final class Page implements Service {
 			return;
 		}
 
+		if ( ! $this->may_expect( $ids ) ) {
+			return;
+		}
+
 		$this->drift->expect( $ids );
 		$this->drift->check( 'admin', false );
 		$this->done( 'success', __( 'Added to the expected list. Changes to these items are no longer reported. Take them off the list below to report them again.', 'axle-config-sync' ), 'drift' );
+	}
+
+	/**
+	 * Whether the person may stop reporting these items. Not reporting a change
+	 * hides it from everyone, so it takes the same capability as seeing it.
+	 * Says so and returns false when one of them is not allowed.
+	 *
+	 * @param string[] $ids Item IDs or patterns.
+	 * @return bool
+	 */
+	private function may_expect( array $ids ): bool {
+		foreach ( $ids as $id ) {
+			if ( ! $this->engine->may_pattern( Drift::clean_id( $id ) ) ) {
+				$this->done( 'error', Messages::get( 'item_forbidden' ), 'drift' );
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**
@@ -807,6 +833,10 @@ final class Page implements Service {
 		$id = isset( $_GET['item'] ) ? Drift::clean_id( sanitize_text_field( wp_unslash( $_GET['item'] ) ) ) : '';
 		if ( '' === $id ) {
 			$this->done( 'error', __( 'Pick an item or type an item ID.', 'axle-config-sync' ), 'drift' );
+			return;
+		}
+
+		if ( ! $this->may_expect( array( $id ) ) ) {
 			return;
 		}
 
@@ -855,7 +885,7 @@ final class Page implements Service {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Checked above.
 		$id       = isset( $_GET['item'] ) ? $this->engine->normalize_id( sanitize_text_field( wp_unslash( $_GET['item'] ) ) ) : '';
 		$provider = $this->engine->registry()->for_item( $id );
-		if ( ! $provider || ! $provider->exists( $id ) ) {
+		if ( ! $provider || ! $provider->exists( $id ) || null === $this->engine->row( $id ) ) {
 			wp_die( esc_html__( 'There is no such item on this site.', 'axle-config-sync' ), 404 );
 		}
 

@@ -19,6 +19,17 @@ foreach ( array(
 	defined( $name ) || define( $name, $value );
 }
 
+if ( ! function_exists( 'get_registered_settings' ) ) {
+	/**
+	 * The registered settings. A test sets $GLOBALS['axle_test_registered_settings'].
+	 *
+	 * @return array
+	 */
+	function get_registered_settings() {
+		return $GLOBALS['axle_test_registered_settings'] ?? array();
+	}
+}
+
 if ( ! class_exists( 'WP_Error' ) ) {
 	/**
 	 * Enough of WP_Error for code that creates one and reads its message.

@@ -104,6 +104,17 @@ abstract class Base implements Provider {
 	}
 
 	/**
+	 * The capabilities a person needs to see, apply and undo one item, on top of
+	 * the plugin's own. Core asks for the same ones on its own screens.
+	 *
+	 * @param string $id Item ID.
+	 * @return string[]
+	 */
+	public function capabilities( string $id ): array {
+		return array( 'manage_options' );
+	}
+
+	/**
 	 * The key is the label by default.
 	 *
 	 * @param string $id Item ID.

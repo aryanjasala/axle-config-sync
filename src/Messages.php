@@ -108,6 +108,12 @@ final class Messages {
 			/* translators: 1: pattern, 2: limit. */
 			'pattern_capped'     => __( 'The pattern "%1$s" matches more than %2$d options, so only the first %2$d are tracked. Narrow it, or raise the limit with the axle_config_sync_pattern_limit filter.', 'axle-config-sync' ),
 			'never_sync'         => __( 'This item is never synced.', 'axle-config-sync' ),
+			'item_forbidden'     => __( 'You are not allowed to change this item.', 'axle-config-sync' ),
+			'item_unseen'        => __( 'You do not have the capability to see this item.', 'axle-config-sync' ),
+			'undo_forbidden'     => __( 'This change set includes items you are not allowed to change, so you cannot undo it.', 'axle-config-sync' ),
+			/* translators: %s: item IDs. */
+			'undo_provider_off'  => __( 'This change set includes items whose kind of setting is switched off on the Track tab: %s. Turn it on first, then undo.', 'axle-config-sync' ),
+			'not_tracked'        => __( 'This option is not tracked, so it is not exported. Track it first.', 'axle-config-sync' ),
 			'bad_file'           => __( 'The file is not valid JSON for this plugin.', 'axle-config-sync' ),
 			'woo_inactive'       => __( 'WooCommerce is not active on this site. The file is kept.', 'axle-config-sync' ),
 			/* translators: %s: capability. */

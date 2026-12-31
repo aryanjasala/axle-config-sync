@@ -45,6 +45,7 @@ test.describe( 'Managed in git, locked on production', () => {
 		await saveTitle( page, 'Typed on production' );
 		await expect( page.locator( '.axle-lock-notice' ) ).toContainText( 'Not saved' );
 		await expect( page.locator( '.axle-lock-notice' ) ).toContainText( 'blogname' );
+		await expect( page.locator( '.notice-error.axle-lock-notice' ) ).toHaveClass( /is-dismissible/ );
 		expect( option( 'blogname' ) ).toBe( 'E2E' );
 
 		// A setting git does not own saves as usual.
