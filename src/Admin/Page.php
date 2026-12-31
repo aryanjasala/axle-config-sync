@@ -814,6 +814,10 @@ final class Page implements Service {
 			return;
 		}
 
+		if ( ! $this->may_expect( $ids ) ) {
+			return;
+		}
+
 		$this->drift->expect( $ids );
 		$this->drift->check( 'admin', false );
 		$this->done( 'success', __( 'Added to the expected list. Changes to these items are no longer reported. Take them off the list below to report them again.', 'axle-config-sync' ), 'drift' );
