@@ -31,7 +31,7 @@ function resetSync() {
 	for ( const name of [ 'axle_config_sync_settings', 'axle_config_sync_state', ...FIXTURE_OPTIONS ] ) {
 		succeeds( 'option', 'delete', name );
 	}
-	succeeds( 'transient', 'delete', 'axle_config_sync_reachable' );
+	wpEval( `global $wpdb; $wpdb->query( "DELETE FROM $wpdb->options WHERE option_name LIKE '%axle_config_sync_reachable%'" );` );
 	wpEval( '$d = WP_CONTENT_DIR . "/config"; if ( is_dir( $d ) ) { foreach ( glob( $d . "/*" ) as $f ) { is_file( $f ) && unlink( $f ); } rmdir( $d ); } delete_metadata( "user", 0, "axle_config_sync_drift_seen", "", true ); delete_metadata( "user", 0, "axle_config_sync_steps_dismissed", "", true );' );
 	wp( 'option', 'update', 'blogname', 'E2E' );
 	wp( 'option', 'update', 'default_role', 'subscriber' );

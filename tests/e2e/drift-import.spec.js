@@ -254,7 +254,7 @@ test.describe( 'Drift watch', () => {
 
 	test( 'on nginx the screen and Site Health say what to add to the server config', async ( { page } ) => {
 		wp( 'option', 'update', 'acs_fixture_server', 'nginx' );
-		wpEval( 'unlink( wp_upload_dir()["basedir"] . "/axle-config-sync/.htaccess" ); delete_transient( "axle_config_sync_reachable" );' );
+		wpEval( `unlink( wp_upload_dir()["basedir"] . "/axle-config-sync/.htaccess" ); global $wpdb; $wpdb->query( "DELETE FROM $wpdb->options WHERE option_name LIKE '%axle_config_sync_reachable%'" );` );
 
 		await page.goto( SCREEN );
 		const warning = page.locator( '.acs-webroot-reachable' );
