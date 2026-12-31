@@ -1457,7 +1457,7 @@ final class View {
 					__( 'No WP-CFM bundles found in %s, and none in its settings in the database. If your bundle files are somewhere else, point Config Sync at that folder with the axle_config_sync_wpcfm_directory filter.', 'axle-config-sync' ),
 					$this->wpcfm->directory()
 				)
-			) . '</p><a class="button" href="' . esc_url( Page::url( 'status' ) ) . '">' . esc_html__( 'Open Export', 'axle-config-sync' ) . '</a></div>';
+			) . '</p><a class="button" href="' . esc_url( Page::url( 'status' ) ) . '">' . esc_html__( 'Open Status', 'axle-config-sync' ) . '</a></div>';
 			$this->wpcfm_commands();
 			return;
 		}

@@ -401,14 +401,14 @@ final class Page implements Service {
 	 */
 	private function write_files( bool $all, array $ids, bool $zip ): void {
 		if ( ! $all && ! $ids ) {
-			$this->done( 'error', __( 'Pick the items to export, or export all tracked items.', 'axle-config-sync' ), 'export' );
+			$this->done( 'error', __( 'Pick the items to export, or export all tracked items.', 'axle-config-sync' ), 'status' );
 			return;
 		}
 
 		if ( $zip ) {
 			$file = $this->engine->export_zip( $all ? null : $ids );
 			if ( is_wp_error( $file ) ) {
-				$this->done( 'error', $file->get_error_message(), 'export' );
+				$this->done( 'error', $file->get_error_message(), 'status' );
 				return;
 			}
 			Download::send_file( $file, 'application/zip', 'axle-config-' . gmdate( 'Y-m-d' ) . '.zip' );
@@ -416,7 +416,7 @@ final class Page implements Service {
 
 		$result = $this->engine->export( $all ? null : $ids );
 		if ( is_wp_error( $result ) ) {
-			$this->done( 'error', $result->get_error_message(), 'export' );
+			$this->done( 'error', $result->get_error_message(), 'status' );
 			return;
 		}
 
@@ -431,7 +431,7 @@ final class Page implements Service {
 		$this->done(
 			$type,
 			$message . ' ' . __( 'Git shows what changed in them, and can put the old contents back.', 'axle-config-sync' ),
-			'export',
+			'status',
 			array(),
 			array(
 				'files'   => array_values( $result['written'] ),
