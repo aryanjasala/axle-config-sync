@@ -1178,6 +1178,7 @@ final class Engine {
 						foreach ( (array) $pointers as $pointer => $value ) {
 							foreach ( $this->secrets->find( (string) $id, Codec::decode( $value ) ) as $at ) {
 								$found[] = array(
+									'id'      => (string) $id,
 									'file'    => $relative,
 									'pointer' => (string) $id . ( '/' === $at ? '' : $at ) . ( '' !== (string) $pointer ? '#' . $pointer : '' ),
 								);
@@ -1192,6 +1193,7 @@ final class Engine {
 				}
 				foreach ( $this->secrets->find( $id, Codec::decode( $data['value'] ) ) as $pointer ) {
 					$found[] = array(
+						'id'      => $id,
 						'file'    => $relative,
 						'pointer' => $pointer,
 					);

@@ -13,6 +13,7 @@ use AryanX\Axle\ConfigSync\Drift;
 use AryanX\Axle\ConfigSync\Engine;
 use AryanX\Axle\ConfigSync\Lock;
 use AryanX\Axle\ConfigSync\Service;
+use AryanX\Axle\ConfigSync\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -190,9 +191,29 @@ final class SiteHealth implements Service {
 	public function test_secrets(): array {
 		$found = $this->engine->scan_secrets();
 		if ( $found ) {
+			// Names of files and keys go only to people who may see them. The rest get a count. The CLI scan stays complete.
+			$show = array();
+			if ( current_user_can( Settings::capability() ) ) {
+				foreach ( $found as $hit ) {
+					if ( $this->engine->may( (string) $hit['id'] ) ) {
+						$show[] = $hit;
+					}
+				}
+			}
+
 			$list = '';
-			foreach ( array_slice( $found, 0, 20 ) as $hit ) {
+			foreach ( array_slice( $show, 0, 20 ) as $hit ) {
 				$list .= '<li><code>' . esc_html( $hit['file'] . ' ' . $hit['pointer'] ) . '</code></li>';
+			}
+			$hidden = count( $found ) - count( array_slice( $show, 0, 20 ) );
+			if ( $hidden > 0 ) {
+				$list .= '<li>' . esc_html(
+					sprintf(
+						/* translators: %d: number of values. */
+						_n( '%d more value that is not listed here.', '%d more values that are not listed here.', $hidden, 'axle-config-sync' ),
+						$hidden
+					)
+				) . '</li>';
 			}
 			return $this->result(
 				'critical',

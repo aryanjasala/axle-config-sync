@@ -274,7 +274,14 @@ final class EngineTest extends SyncTestCase {
 
 		$this->assertArrayHasKey( 'memory/title', $result['refused'] );
 		$this->assertFileDoesNotExist( $this->dir . '/memory/title.json' );
-		$this->assertSame( array( array( 'file' => 'memory/x.json', 'pointer' => '/' ) ), $this->scan_after_planting() );
+		$this->assertSame( array(
+				array(
+					'id'      => 'memory/x',
+					'file'    => 'memory/x.json',
+					'pointer' => '/',
+				),
+			),
+			$this->scan_after_planting() );
 	}
 
 	/**
