@@ -675,10 +675,11 @@ final class View {
 		echo '<tr><th scope="row">' . esc_html__( 'Providers', 'axle-config-sync' ) . '</th><td><fieldset class="acs-providers"><legend class="screen-reader-text">' . esc_html__( 'Providers', 'axle-config-sync' ) . '</legend>';
 		foreach ( $this->engine->registry()->all() as $name => $provider ) {
 			printf(
-				'<label><input type="checkbox" name="providers[]" value="%1$s"%2$s> %3$s</label><br>',
+				'<label><input type="checkbox" name="providers[]" value="%1$s"%2$s%4$s> %3$s</label><br>',
 				esc_attr( $name ),
 				checked( $this->engine->rules()->provider_on( $name ), true, false ),
-				esc_html( $provider->title() )
+				esc_html( $provider->title() ),
+				$this->engine->may_pattern( $name . '/*' ) ? '' : ' disabled'
 			);
 		}
 		echo '</fieldset></td></tr>';
@@ -693,7 +694,17 @@ final class View {
 		echo '<p class="description" id="acs-options-help">' . esc_html__( 'One per line: an option name or a prefix_* pattern, optionally =plugin-folder for the version check. The core settings screens are always tracked.', 'axle-config-sync' ) . '</p></td></tr>';
 
 		echo '<tr><th scope="row"><label for="acs-not-secret">' . esc_html__( 'Not secrets', 'axle-config-sync' ) . '</label></th><td>';
-		echo '<textarea id="acs-not-secret" name="not_secret" rows="3" class="large-text code" aria-describedby="acs-not-secret-help">' . esc_textarea( implode( "\n", $rules['not_secret'] ) ) . '</textarea>';
+		echo '<textarea id="acs-not-secret" name="not_secret" rows="3" class="large-text code" aria-describedby="acs-not-secret-help">' . esc_textarea(
+			implode(
+				"\n",
+				array_filter(
+					$rules['not_secret'],
+					function ( $mark ): bool {
+						return $this->engine->may_pattern( (string) explode( '#', (string) $mark, 2 )[0] );
+					}
+				)
+			)
+		) . '</textarea>';
 		echo '<p class="description" id="acs-not-secret-help">' . esc_html__( 'One per line: an item ID, or item#/pointer, that looks like a secret but is not, so it is written to files as is.', 'axle-config-sync' ) . '</p></td></tr>';
 		echo '</tbody></table>';
 

@@ -606,4 +606,31 @@ final class PermissionsFollowUpTest extends SyncTestCase {
 		$this->lose( 'promote_users' );
 		$this->assertSame( 404, $this->download_status( 'memory/editor' ) );
 	}
+
+	public function test_the_track_form_keeps_what_the_person_may_not_change(): void {
+		$page  = $this->page();
+		$rules = $this->engine->rules();
+		Functions\when( 'sanitize_textarea_field' )->returnArg();
+		Functions\when( 'sanitize_key' )->returnArg();
+		$rules->save(
+			array(
+				'providers'  => array( 'memory' => true ),
+				'options'    => array(),
+				'owners'     => array(),
+				'not_secret' => array( 'memory/editor#/key' ),
+			)
+		);
+		$this->lose( 'promote_users' );
+
+		$_POST  = array(
+			'options'    => '',
+			'not_secret' => "options/some_plugin_note\nmemory/editor#/other",
+		);
+		$notice = $this->run_handler( array( $page, 'handle_track' ) );
+		$_POST  = array();
+
+		$this->assertNotNull( $notice );
+		$this->assertTrue( $rules->provider_on( 'memory' ), 'The switch the person may not change stays on.' );
+		$this->assertEqualsCanonicalizing( array( 'options/some_plugin_note', 'memory/editor#/key' ), $rules->all()['not_secret'] );
+	}
 }

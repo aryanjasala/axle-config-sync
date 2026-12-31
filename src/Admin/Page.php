@@ -452,9 +452,12 @@ final class Page implements Service {
 		$not_secret = isset( $_POST['not_secret'] ) ? sanitize_textarea_field( wp_unslash( $_POST['not_secret'] ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 
+		// A kind of item the person may not use keeps its saved switch, whatever the form says.
 		$providers = array();
 		foreach ( array_keys( $this->engine->registry()->all() ) as $name ) {
-			$providers[ $name ] = in_array( $name, $on, true );
+			$providers[ $name ] = $this->engine->may_pattern( $name . '/*' )
+				? in_array( $name, $on, true )
+				: $this->engine->rules()->provider_on( $name );
 		}
 
 		$options = array();
@@ -471,12 +474,25 @@ final class Page implements Service {
 			}
 		}
 
+		// Marks for items the person may not use stay as saved: theirs are ignored and the saved ones are kept.
+		$marks = array();
+		foreach ( array_filter( array_map( 'trim', (array) preg_split( '/\R/', $not_secret ) ) ) as $mark ) {
+			if ( $this->engine->may_pattern( (string) explode( '#', $mark, 2 )[0] ) ) {
+				$marks[] = $mark;
+			}
+		}
+		foreach ( $this->engine->rules()->all()['not_secret'] as $mark ) {
+			if ( ! $this->engine->may_pattern( (string) explode( '#', (string) $mark, 2 )[0] ) ) {
+				$marks[] = (string) $mark;
+			}
+		}
+
 		$written = $this->engine->rules()->save(
 			array(
 				'providers'  => $providers,
 				'options'    => $options,
 				'owners'     => $owners,
-				'not_secret' => array_filter( array_map( 'trim', (array) preg_split( '/\R/', $not_secret ) ) ),
+				'not_secret' => array_values( array_unique( $marks ) ),
 			)
 		);
 
