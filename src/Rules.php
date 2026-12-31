@@ -74,6 +74,11 @@ final class Rules {
 		// A save that could not reach the file wins on this site until the file changes. Then the file, and git with it, wins again.
 		if ( null !== $copy && isset( $settings['rules_pending'] ) && md5( (string) $text ) === $settings['rules_pending'] ) {
 			$saved = $copy;
+		} elseif ( is_array( $settings ) && isset( $settings['rules_pending'] ) && ! $this->directory->overridden() ) {
+			// The file changed since the save, so git won. Forget the mark, or a revert to the old text would bring the old save back.
+			unset( $settings['rules_pending'] );
+			update_option( Settings::OPTION, $settings );
+			$saved = $saved ?? $copy ?? array();
 		} elseif ( null === $saved ) {
 			$saved = $copy ?? array();
 		}

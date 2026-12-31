@@ -242,6 +242,13 @@ final class LockAccessTest extends SyncTestCase {
 		$lock->enqueue_wall_for_fetch( 'index.php' );
 		$this->assertSame( array(), $loaded, 'A screen with no REST script loads nothing.' );
 
+		$scripts->queue                         = array( 'wp-commands', 'wp-core-commands' );
+		$scripts->registered['wp-commands']      = (object) array( 'deps' => array( 'wp-core-commands' ) );
+		$scripts->registered['wp-core-commands'] = (object) array( 'deps' => array( 'wp-core-data' ) );
+		$scripts->registered['wp-core-data']     = (object) array( 'deps' => array( 'wp-api-fetch' ) );
+		$lock->enqueue_wall_for_fetch( 'index.php' );
+		$this->assertSame( array(), $loaded, 'The core command palette is no reason to load the wall.' );
+
 		$scripts->queue = array( 'acme-page' );
 		$lock->enqueue_wall_for_fetch( 'toplevel_page_acme' );
 		$this->assertCount( 1, $loaded, 'A script that depends on wp-api-fetch brings the wall.' );
@@ -251,21 +258,51 @@ final class LockAccessTest extends SyncTestCase {
 		$this->assertSame( array(), $loaded, 'The settings screens have their own call.' );
 	}
 
+	public function test_the_fetch_check_runs_late_on_every_admin_screen(): void {
+		Functions\when( 'add_filter' )->justReturn( true );
+		Functions\when( 'add_action' )->alias(
+			function ( $hook, $callback, $priority = 10 ) {
+				$this->seen['added'][] = array( $hook, $callback[1] ?? '', $priority );
+				return true;
+			}
+		);
+		$this->lock()->register();
+
+		$this->assertContains( array( 'admin_enqueue_scripts', 'enqueue_wall_for_fetch', 999 ), $this->seen['added'] );
+	}
+
 	public function test_the_lock_status_names_only_the_options_the_person_may_see(): void {
 		Filters\expectApplied( 'axle_config_sync_item_capabilities' )->zeroOrMoreTimes()->andReturnUsing(
 			static function ( $caps, $id ) {
 				return 'options/blogname' === $id ? array_merge( (array) $caps, array( 'extra_cap' ) ) : $caps;
 			}
 		);
-		$lock = $this->lock();
+		$lock                                       = $this->lock();
+		$this->options[ Lock::OVERRIDES ]           = array(
+			'blogname' => array(
+				'until' => time() + 600,
+				'user'  => 1,
+				'at'    => time(),
+			),
+		);
+		$this->options[ Lock::RELEASED ]            = array(
+			'options/blogname' => array(
+				'user' => 1,
+				'at'   => time(),
+			),
+		);
 
 		$status = $lock->status();
 		$this->assertSame( array(), $status['managed'] );
-		$this->assertSame( 1, $status['hidden'] );
+		$this->assertSame( array(), $status['released'] );
+		$this->assertSame( array(), $status['overrides'] );
+		$this->assertSame( 3, $status['hidden'] );
 
 		$this->has[] = 'extra_cap';
 		$status       = $lock->status();
 		$this->assertSame( array( 'blogname' ), $status['managed'] );
+		$this->assertSame( array( 'options/blogname' ), $status['released'] );
+		$this->assertCount( 1, $status['overrides'] );
 		$this->assertSame( 0, $status['hidden'] );
 	}
 

@@ -201,6 +201,7 @@ final class Abilities implements Service {
 							'type'  => 'array',
 							'items' => array( 'type' => 'string' ),
 						),
+						'hidden'      => array( 'type' => 'integer' ),
 					),
 				),
 				array( $this, 'get_lock_status' ),

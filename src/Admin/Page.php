@@ -543,8 +543,15 @@ final class Page implements Service {
 		}
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Checked in guard().
-		$names = isset( $_POST['names'] ) ? array_map( array( Rules::class, 'clean_pattern' ), array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['names'] ) ) ) : array();
-		$names = array_values( array_filter( $names, array( Options::class, 'allowed' ) ) );
+		$raw = isset( $_POST['names'] ) ? array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['names'] ) ) : array();
+		foreach ( $raw as $name ) {
+			$cleaned = Rules::clean_pattern( $name );
+			if ( trim( $name ) !== $cleaned ) {
+				$this->done( 'error', Messages::get( 'name_cleaned', $name, $cleaned ), 'track' );
+				return;
+			}
+		}
+		$names = array_values( array_filter( array_map( array( Rules::class, 'clean_pattern' ), $raw ), array( Options::class, 'allowed' ) ) );
 
 		if ( ! $names ) {
 			$this->done( 'error', __( 'Pick at least one option.', 'axle-config-sync' ), 'track' );
@@ -1024,9 +1031,12 @@ final class Page implements Service {
 			count( $skipped ) + count( $result['refused'] )
 		);
 		$message .= ' ' . __( 'Nothing was applied to this site, and the WP-CFM files were not touched. Git shows the new files.', 'axle-config-sync' );
+		if ( ! empty( $result['rules_note'] ) ) {
+			$message .= ' ' . $result['rules_note'];
+		}
 
 		$this->done(
-			$skipped || $result['refused'] ? 'warning' : 'success',
+			$skipped || $result['refused'] || ! empty( $result['rules_note'] ) ? 'warning' : 'success',
 			$message,
 			'import',
 			array(),

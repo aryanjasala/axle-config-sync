@@ -726,6 +726,49 @@ final class PermissionsFollowUpTest extends SyncTestCase {
 		$this->assertSame( array(), $this->engine->rules()->all()['options'] );
 	}
 
+	public function test_the_expect_handler_checks_the_stored_id_of_a_bare_name_and_a_prefix(): void {
+		$this->with_restricted_options();
+		$page = $this->page();
+		$this->lose( 'promote_users' );
+
+		foreach ( array( 'blogname', 'blog*' ) as $id ) {
+			$_POST  = array( 'items' => array( $id ) );
+			$notice = $this->run_handler( array( $page, 'handle_drift_expect' ) );
+			$this->assertSame( 'error', $notice['type'], $id );
+			$this->assertSame( array(), ( new Drift( $this->engine ) )->settings()['expected'], $id );
+		}
+		$_POST = array();
+	}
+
+	public function test_the_picker_refuses_a_name_that_cleaning_would_change(): void {
+		Functions\when( 'sanitize_text_field' )->returnArg();
+
+		$_POST  = array( 'names' => array( 'acme_ok', 'acme:opt' ) );
+		$notice = $this->run_handler( array( $this->page(), 'handle_track_add' ) );
+		$_POST  = array();
+
+		$this->assertSame( 'error', $notice['type'] );
+		$this->assertStringContainsString( 'acmeopt', $notice['message'] );
+		$this->assertSame( array(), $this->engine->rules()->all()['options'] );
+	}
+
+	public function test_the_picker_says_so_when_the_rules_are_on_this_site_only(): void {
+		Functions\when( 'sanitize_text_field' )->returnArg();
+		if ( function_exists( 'posix_geteuid' ) && 0 === posix_geteuid() ) {
+			$this->markTestSkipped( 'Root can write to a read-only folder.' );
+		}
+		chmod( $this->dir, 0555 );
+
+		$_POST  = array( 'names' => array( 'acme_opt' ) );
+		$notice = $this->run_handler( array( $this->page(), 'handle_track_add' ) );
+		$_POST  = array();
+		chmod( $this->dir, 0755 );
+
+		$this->assertSame( 'warning', $notice['type'] );
+		$this->assertNotSame( '', $this->engine->rules()->saved_note() );
+		$this->assertStringContainsString( $this->engine->rules()->saved_note(), $notice['message'] );
+	}
+
 	public function test_the_expected_list_takes_item_ids_and_patterns_only(): void {
 		$drift = new Drift( $this->engine );
 

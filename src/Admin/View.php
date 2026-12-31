@@ -156,7 +156,7 @@ final class View {
 				$text = __( 'Check how each WP-CFM item maps. Nothing is written until you confirm, and the site is never changed.', 'axle-config-sync' );
 			}
 		} elseif ( 'status' === $tab && '' !== $item ) {
-			$text = __( 'This item in the files and on this site. Apply the file value after you have read the difference.', 'axle-config-sync' );
+			$text = __( 'See this item in the files and on this site. Apply the file value after you have read the difference.', 'axle-config-sync' );
 		} elseif ( 'status' === $tab && $preview ) {
 			$text = __( 'Check what will change. Nothing is written until you apply, and you can undo an apply from History.', 'axle-config-sync' );
 		}

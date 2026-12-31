@@ -753,9 +753,9 @@ final class Lock implements Service {
 			}
 		}
 		$released = array();
-		foreach ( array_keys( $this->released() ) as $name ) {
-			if ( $this->engine->may( 'options/' . $name ) ) {
-				$released[] = (string) $name;
+		foreach ( array_keys( $this->released() ) as $id ) {
+			if ( $this->engine->may( (string) $id ) ) {
+				$released[] = (string) $id;
 			} else {
 				++$hidden;
 			}
@@ -907,7 +907,8 @@ final class Lock implements Service {
 	/**
 	 * Loads the wall on another admin screen only when a script there saves
 	 * through the REST API, so the refusal of a managed setting has its button.
-	 * The dashboard and the post lists load nothing extra.
+	 * Core's own command palette does not count. The dashboard and the post
+	 * lists load nothing extra.
 	 *
 	 * @param mixed $hook Admin page hook suffix.
 	 */
@@ -927,7 +928,8 @@ final class Lock implements Service {
 	private static function fetch_queued(): bool {
 		$scripts = wp_scripts();
 		$seen    = array();
-		$todo    = array_diff( (array) $scripts->queue, array( AxleUi::HANDLE . '-wall' ) );
+		// Core queues the command palette on every admin screen from 6.9, and it depends on wp-api-fetch. It is no reason to load the wall.
+		$todo = array_diff( (array) $scripts->queue, array( AxleUi::HANDLE . '-wall', 'wp-commands', 'wp-core-commands' ) );
 		while ( $todo ) {
 			$handle = (string) array_pop( $todo );
 			if ( 'wp-api-fetch' === $handle ) {

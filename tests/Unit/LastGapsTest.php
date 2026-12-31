@@ -211,6 +211,11 @@ final class LastGapsTest extends SyncTestCase {
 		$this->put( 'config-sync.json', array( 'options' => array( 'git_opt' ) ) );
 		$later = new Rules( new Directory() );
 		$this->assertSame( array( 'git_opt' ), $later->all()['options'], 'A file that changed after the save wins again.' );
+		$this->assertFalse( $later->pending(), 'The old mark is gone once git won.' );
+
+		$this->put( 'config-sync.json', array( 'options' => array( 'old_opt' ) ) );
+		$reverted = new Rules( new Directory() );
+		$this->assertSame( array( 'old_opt' ), $reverted->all()['options'], 'A revert to the earlier text does not bring the old save back.' );
 		$this->remove( $this->dir );
 	}
 
