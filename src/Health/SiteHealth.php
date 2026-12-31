@@ -244,7 +244,7 @@ final class SiteHealth implements Service {
 	 */
 	public function test_drift(): array {
 		$state = $this->drift->state();
-		$ids   = array_keys( $state['items'] );
+		$ids   = array_keys( $this->drift->visible() );
 
 		if ( $ids ) {
 			return $this->result(

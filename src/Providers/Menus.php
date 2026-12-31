@@ -9,6 +9,7 @@ namespace AryanX\Axle\ConfigSync\Providers;
 
 use AryanX\Axle\ConfigSync\Messages;
 use AryanX\Axle\ConfigSync\References;
+use AryanX\Axle\ConfigSync\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -172,7 +173,7 @@ final class Menus extends Base {
 	 */
 	public function write( string $id, $value ): void {
 		// WP-CLI and cron have nobody signed in and already have the whole server.
-		if ( get_current_user_id() && ! current_user_can( 'edit_theme_options' ) ) {
+		if ( Settings::acting_person() && ! current_user_can( 'edit_theme_options' ) ) {
 			throw new \RuntimeException( esc_html( Messages::get( 'item_forbidden' ) ) );
 		}
 

@@ -42,6 +42,22 @@ final class Settings {
 	}
 
 	/**
+	 * Whether a person is acting and the per-item capability checks apply.
+	 * WP-CLI has nobody signed in. Cron can run inside a visitor's own request
+	 * (ALTERNATE_WP_CRON), so a signed-in user there is not the one acting.
+	 * Both already have the whole server.
+	 *
+	 * @return bool
+	 */
+	public static function acting_person(): bool {
+		if ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() ) {
+			return false;
+		}
+
+		return get_current_user_id() > 0;
+	}
+
+	/**
 	 * Days a change set is kept.
 	 *
 	 * @return int 1 to 3650.

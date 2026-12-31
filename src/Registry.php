@@ -131,6 +131,23 @@ final class Registry {
 	}
 
 	/**
+	 * The provider that owns an item, on or off. Permission checks use this, so
+	 * switching a provider off never lifts a capability check.
+	 *
+	 * @param string $id Item ID.
+	 * @return Provider|null
+	 */
+	public function owner( string $id ): ?Provider {
+		foreach ( $this->all() as $provider ) {
+			if ( $provider->owns( $id ) ) {
+				return $provider;
+			}
+		}
+
+		return null;
+	}
+
+	/**
 	 * The item ID of a file in the config directory, or null.
 	 *
 	 * @param string $relative File path.

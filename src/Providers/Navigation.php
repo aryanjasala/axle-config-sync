@@ -10,6 +10,7 @@ namespace AryanX\Axle\ConfigSync\Providers;
 use AryanX\Axle\ConfigSync\Marker;
 use AryanX\Axle\ConfigSync\Messages;
 use AryanX\Axle\ConfigSync\References;
+use AryanX\Axle\ConfigSync\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -120,7 +121,7 @@ final class Navigation extends Base {
 		$post = $this->post( $slug );
 
 		// WP-CLI and cron have nobody signed in and already have the whole server.
-		$person = (bool) get_current_user_id();
+		$person = Settings::acting_person();
 
 		if ( null === $value ) {
 			if ( $post ) {
